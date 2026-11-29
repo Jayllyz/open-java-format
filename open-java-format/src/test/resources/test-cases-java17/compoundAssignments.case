@@ -1,0 +1,43 @@
+# Every compound assignment operator, and one too long for its line, which breaks after the operator.
+----------
+class T {
+  void f(int a, long b, int[] c) {
+    a += 1; a -= 1; a *= 2; a /= 2; a %= 3;
+    a &= 1; a |= 2; a ^= 3;
+    a <<= 1; a >>= 1; a >>>= 1;
+    c[0] += a;
+    someQuiteLongVariableNameForTheTest += firstArgumentOfTheCall(a, b) + secondArgumentOfTheCall(a, b, c) * 3 + firstArgumentOfTheCall(a, b);
+  }
+  int someQuiteLongVariableNameForTheTest;
+  int firstArgumentOfTheCall(int a, long b) { return 0; }
+  int secondArgumentOfTheCall(int a, long b, int[] c) { return 0; }
+}
+----------
+class T {
+    void f(int a, long b, int[] c) {
+        a += 1;
+        a -= 1;
+        a *= 2;
+        a /= 2;
+        a %= 3;
+        a &= 1;
+        a |= 2;
+        a ^= 3;
+        a <<= 1;
+        a >>= 1;
+        a >>>= 1;
+        c[0] += a;
+        someQuiteLongVariableNameForTheTest +=
+                firstArgumentOfTheCall(a, b) + secondArgumentOfTheCall(a, b, c) * 3 + firstArgumentOfTheCall(a, b);
+    }
+
+    int someQuiteLongVariableNameForTheTest;
+
+    int firstArgumentOfTheCall(int a, long b) {
+        return 0;
+    }
+
+    int secondArgumentOfTheCall(int a, long b, int[] c) {
+        return 0;
+    }
+}

@@ -22,12 +22,12 @@ import org.junit.jupiter.api.condition.JRE;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 
-/** The cases on JDK 25 and later: those of JDK 21, and those for the syntax of JDK 25. */
+/** The cases on JDK 25 and later: those of JDK 17 and 21, and those for the syntax of JDK 25. */
 @EnabledForJreRange(min = JRE.JAVA_25)
 @Execution(ExecutionMode.CONCURRENT)
 final class FormatterCasesJava25Test {
     @TestFactory
     List<DynamicTest> cases() throws Exception {
-        return FormatterCasesTest.casesIn("test-cases-java25", "test-cases-java21");
+        return FormatterCasesTest.casesIn("test-cases-java25", "test-cases-java21", "test-cases-java17");
     }
 }

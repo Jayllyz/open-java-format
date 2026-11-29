@@ -1,0 +1,26 @@
+# An annotation element with an array as its default, an annotation with empty parentheses, and an enum that
+# implements two interfaces.
+----------
+@interface Names { String[] value() default {"a", "b"}; int count() default 1; }
+@Names() class Annotated {}
+interface First {}
+interface Second {}
+enum Both implements First, Second { ONE, TWO }
+----------
+@interface Names {
+    String[] value() default {"a", "b"};
+
+    int count() default 1;
+}
+
+@Names()
+class Annotated {}
+
+interface First {}
+
+interface Second {}
+
+enum Both implements First, Second {
+    ONE,
+    TWO
+}

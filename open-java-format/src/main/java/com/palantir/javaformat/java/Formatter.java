@@ -95,11 +95,23 @@ public final class Formatter {
 
     private final JavaFormatterOptions options;
     private final boolean debugMode;
+    /** The JDK whose visitor lays out the code: the running one, unless a test names another. */
+    private final int visitorVersion;
 
     @VisibleForTesting
     Formatter(JavaFormatterOptions options, boolean debugMode) {
+        this(options, debugMode, getRuntimeVersion());
+    }
+
+    /**
+     * A formatter that lays out the code with the visitor of JDK {@code visitorVersion}, whatever JDK it runs on, so
+     * that a test can check the visitor of an older JDK on a newer one.
+     */
+    @VisibleForTesting
+    Formatter(JavaFormatterOptions options, boolean debugMode, int visitorVersion) {
         this.options = options;
         this.debugMode = debugMode;
+        this.visitorVersion = visitorVersion;
     }
 
     /** A new Formatter instance with default options. */
@@ -124,10 +136,15 @@ public final class Formatter {
      * @param options the {@link JavaFormatterOptions}
      * @param commentsHelper the {@link CommentsHelper}, used to rewrite comments
      * @param debugMode whether to produce debugging output via {@link DebugRenderer}
+     * @param visitorVersion the JDK whose visitor lays out the code, see {@link #visitorFor}
      * @return javaOutput the output produced
      */
     static JavaOutput format(
-            final JavaInput javaInput, JavaFormatterOptions options, CommentsHelper commentsHelper, boolean debugMode)
+            final JavaInput javaInput,
+            JavaFormatterOptions options,
+            CommentsHelper commentsHelper,
+            boolean debugMode,
+            int visitorVersion)
             throws FormatterException {
 
         Context context = new Context();
@@ -139,15 +156,7 @@ public final class Formatter {
         javaInput.setCompilationUnit(unit);
         OpsBuilder opsBuilder = new OpsBuilder(javaInput);
 
-        JavaInputAstVisitor visitor;
-        if (getRuntimeVersion() >= 21) {
-            visitor = createVisitor("com.palantir.javaformat.java.java21.Java21InputAstVisitor", opsBuilder, options);
-        } else if (getRuntimeVersion() >= 14) {
-            visitor = createVisitor("com.palantir.javaformat.java.java14.Java14InputAstVisitor", opsBuilder, options);
-        } else {
-            visitor = new JavaInputAstVisitor(opsBuilder, options.indentationMultiplier());
-        }
-
+        JavaInputAstVisitor visitor = visitorFor(visitorVersion, opsBuilder, options);
         visitor.scan(unit, null);
         opsBuilder.sync(javaInput.getText().length());
         opsBuilder.drain();
@@ -240,6 +249,19 @@ public final class Formatter {
     @VisibleForTesting
     static int getRuntimeVersion() {
         return Runtime.version().feature();
+    }
+
+    /**
+     * The visitor that lays out the code on JDK {@code javaVersion}: {@link JavaInputAstVisitor} up to JDK 20, and from
+     * JDK 21 the visitor for its syntax. That one is loaded by name, so that its class, built on the syntax trees of
+     * JDK 21, is only loaded where the JDK has them.
+     */
+    @VisibleForTesting
+    static JavaInputAstVisitor visitorFor(int javaVersion, OpsBuilder builder, JavaFormatterOptions options) {
+        if (javaVersion >= 21) {
+            return createVisitor("com.palantir.javaformat.java.java21.Java21InputAstVisitor", builder, options);
+        }
+        return new JavaInputAstVisitor(builder, options.indentationMultiplier());
     }
 
     private static JavaInputAstVisitor createVisitor(
@@ -359,7 +381,7 @@ public final class Formatter {
         JavaCommentsHelper commentsHelper = new JavaCommentsHelper(javaInput, options);
         JavaOutput javaOutput;
         try {
-            javaOutput = format(javaInput, options, commentsHelper, debugMode);
+            javaOutput = format(javaInput, options, commentsHelper, debugMode, visitorVersion);
         } catch (FormattingError e) {
             throw new FormatterException(e.diagnostics());
         }

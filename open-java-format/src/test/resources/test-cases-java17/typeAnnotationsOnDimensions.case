@@ -1,0 +1,30 @@
+# Type annotations on array dimensions, on varargs and on a return type after type parameters.
+----------
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Target;
+@Target(ElementType.TYPE_USE) @interface A {}
+@Target(ElementType.TYPE_USE) @interface B {}
+class T {
+  int @A [] @B [] grid;
+  void f(String @A ... names) {}
+  <E> @A E first(java.util.List<E> list) { return list.get(0); }
+}
+----------
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Target;
+
+@Target(ElementType.TYPE_USE)
+@interface A {}
+
+@Target(ElementType.TYPE_USE)
+@interface B {}
+
+class T {
+    int @A [] @B [] grid;
+
+    void f(String @A ... names) {}
+
+    <E> @A E first(java.util.List<E> list) {
+        return list.get(0);
+    }
+}

@@ -1,0 +1,37 @@
+# Declarations that start with a modifier other than an access one, alone or after an annotation: transient,
+# volatile, synchronized, strictfp, sealed and non-sealed; and the float type.
+----------
+sealed interface Shape permits Circle, Square {}
+final class Circle implements Shape {}
+non-sealed class Square implements Shape {}
+class T {
+  transient int a;
+  volatile float b = 1.5f;
+  @Deprecated transient float c;
+  synchronized void f() {}
+  strictfp double g() { return 0; }
+  @Deprecated synchronized void h() {}
+}
+----------
+sealed interface Shape permits Circle, Square {}
+
+final class Circle implements Shape {}
+
+non-sealed class Square implements Shape {}
+
+class T {
+    transient int a;
+    volatile float b = 1.5f;
+
+    @Deprecated
+    transient float c;
+
+    synchronized void f() {}
+
+    strictfp double g() {
+        return 0;
+    }
+
+    @Deprecated
+    synchronized void h() {}
+}

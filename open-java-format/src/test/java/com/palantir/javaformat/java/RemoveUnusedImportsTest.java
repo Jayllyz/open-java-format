@@ -22,7 +22,7 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 
 /**
- * {@link RemoveUnusedImports} on its own, where a case under {@code test-cases-java21/imports} cannot show it. A case
+ * {@link RemoveUnusedImports} on its own, where a case under {@code test-cases-java17/imports} cannot show it. A case
  * fixes the imports before it formats, and formatting takes a doubled blank line away by itself, while the command line
  * formats first.
  */

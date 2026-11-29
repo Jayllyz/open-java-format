@@ -1,0 +1,30 @@
+# A record that implements two interfaces and has a static field, a sealed class whose only clause is permits, and
+# a pattern variable with a modifier.
+----------
+record Point(int x, int y) implements Comparable<Point>, java.io.Serializable {
+  static final Point ORIGIN = new Point(0, 0);
+  public int compareTo(Point other) { return Integer.compare(x, other.x); }
+}
+sealed abstract class Base permits Leaf {}
+final class Leaf extends Base {}
+class Patterns {
+  boolean f(Object o) { return o instanceof final String s && !s.isEmpty(); }
+}
+----------
+record Point(int x, int y) implements Comparable<Point>, java.io.Serializable {
+    static final Point ORIGIN = new Point(0, 0);
+
+    public int compareTo(Point other) {
+        return Integer.compare(x, other.x);
+    }
+}
+
+abstract sealed class Base permits Leaf {}
+
+final class Leaf extends Base {}
+
+class Patterns {
+    boolean f(Object o) {
+        return o instanceof final String s && !s.isEmpty();
+    }
+}
