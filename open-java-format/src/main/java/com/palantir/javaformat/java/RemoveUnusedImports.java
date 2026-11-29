@@ -46,7 +46,6 @@ import com.sun.tools.javac.util.Context;
 import com.sun.tools.javac.util.Options;
 import java.lang.reflect.Method;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -102,30 +101,13 @@ public class RemoveUnusedImports {
             return null;
         }
 
-        // TODO(fwindheuser): remove this override when pattern matching in switch is no longer a preview
-        // feature, and TreePathScanner visits CaseTree#getLabels instead of CaseTree#getExpressions
+        // The TreeScanner of JDK 17 visits CaseTree#getExpressions, which leave out a pattern label and so the type
+        // it names; from JDK 21 it visits CaseTree#getLabels, and the labels are scanned twice, which changes nothing.
+        // TODO: remove this override once no release line runs on a JDK older than 21.
         @Override
         public Void visitCase(CaseTree tree, Void unused) {
-            if (CASE_TREE_GET_LABELS != null) {
-                try {
-                    scan((List<? extends Tree>) CASE_TREE_GET_LABELS.invoke(tree), null);
-                } catch (ReflectiveOperationException e) {
-                    throw new RuntimeException(e.getMessage(), e);
-                }
-            }
+            scan(tree.getLabels(), null);
             return super.visitCase(tree, null);
-        }
-
-        @Nullable
-        private static final Method CASE_TREE_GET_LABELS = caseTreeGetLabels();
-
-        @Nullable
-        private static Method caseTreeGetLabels() {
-            try {
-                return CaseTree.class.getMethod("getLabels");
-            } catch (NoSuchMethodException e) {
-                return null;
-            }
         }
 
         @Override
@@ -295,7 +277,7 @@ public class RemoveUnusedImports {
     }
 
     // ImportTree#isModule() (JEP 511) exists from JDK 23 on; this module compiles with a JDK 21
-    // compiler, so it can't be referenced directly. Same idiom as CASE_TREE_GET_LABELS above.
+    // compiler, so it can't be referenced directly.
     @Nullable
     private static final Method IMPORT_TREE_IS_MODULE =
             JavaInputAstVisitor.maybeGetMethod(ImportTree.class, "isModule");
