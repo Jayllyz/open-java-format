@@ -1,0 +1,40 @@
+# Annotations on a record component, before a method's type parameters and on the dimensions of varargs; an array
+# with rows of different lengths; and unary operators around another unary operator.
+----------
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Target;
+@Target(ElementType.TYPE_USE) @interface A {}
+@Target(ElementType.TYPE_USE) @interface B {}
+record Named(@Deprecated String name, int @A [] values) {}
+class T {
+  @Deprecated <E> @A E first(java.util.List<E> list) { return list.get(0); }
+  void rows(int @A [] @B ... rows) {}
+  int[][] uneven = {{1, 2, 3}, {4, 5}, {6, 7, 8}};
+  int signs(int n) { return - n-- + - +n + - ~n; }
+}
+----------
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Target;
+
+@Target(ElementType.TYPE_USE)
+@interface A {}
+
+@Target(ElementType.TYPE_USE)
+@interface B {}
+
+record Named(@Deprecated String name, int @A [] values) {}
+
+class T {
+    @Deprecated
+    <E> @A E first(java.util.List<E> list) {
+        return list.get(0);
+    }
+
+    void rows(int @A [] @B ... rows) {}
+
+    int[][] uneven = {{1, 2, 3}, {4, 5}, {6, 7, 8}};
+
+    int signs(int n) {
+        return -n-- + - +n + - ~n;
+    }
+}

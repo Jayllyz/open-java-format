@@ -1,0 +1,35 @@
+# A for loop with two updates, a do-while whose body is not a block, a semicolon after the last resource, and unary
+# operators that keep their space so as not to read as another operator.
+----------
+class T {
+  void f(int n, java.io.InputStream in) throws Exception {
+    for (int i = 0, j = n; i < j; i++, j--) { g(i, j); }
+    do g(n, n); while (n-- > 0);
+    try (java.io.InputStream a = in; java.io.InputStream b = in;) { g(0, 0); }
+    int x = - -n;
+    int y = + +n;
+    int z = - --n;
+    int w = + ++n;
+  }
+  void g(int a, int b) {}
+}
+----------
+class T {
+    void f(int n, java.io.InputStream in) throws Exception {
+        for (int i = 0, j = n; i < j; i++, j--) {
+            g(i, j);
+        }
+        do g(n, n);
+        while (n-- > 0);
+        try (java.io.InputStream a = in;
+                java.io.InputStream b = in; ) {
+            g(0, 0);
+        }
+        int x = - -n;
+        int y = + +n;
+        int z = - --n;
+        int w = + ++n;
+    }
+
+    void g(int a, int b) {}
+}
