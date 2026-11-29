@@ -40,7 +40,8 @@ import org.junit.jupiter.api.DynamicTest;
  * service that formats in this JVM, as {@code formatDiff} does without the native binary, gives the replacements that
  * the command line prints, which the bootstrapping and native services run, and the command line printing text gives
  * what applying them gives. Adding a case is adding a file. The cases are in a folder of the JDK they need, and each
- * JDK has a class that runs the folders it can parse, such as {@link FormatterCasesJava21Test}.
+ * JDK has a class that runs the folders it can parse, such as {@link FormatterCasesJava21Test};
+ * {@link FormatterCasesJava17Test} runs the cases of JDK 17 through the visitor of JDK 17 on every JDK.
  */
 final class FormatterCasesTest {
     private static final Formatter FORMATTER = Formatter.createFormatter(
@@ -51,6 +52,43 @@ final class FormatterCasesTest {
 
     /** The tests of the case files under {@code folders} on the test classpath. */
     static List<DynamicTest> casesIn(String... folders) throws Exception {
+        return testsOf(folders, (folder, path, testCase) -> {
+            formatsTwice(FORMATTER, folder, path, testCase);
+
+            var lines = changedLines(testCase);
+            var characters = lines.lowerEndpoint() + ":" + (lines.upperEndpoint() - 1);
+            List<Replacement> replacements = MAPPER.readValue(
+                    commandLine(testCase.before(), "--character-ranges", characters, "--output-replacements", "-"),
+                    new TypeReference<>() {});
+
+            assertThat(SERVICE.getFormatReplacements(testCase.before(), List.of(lines)))
+                    .as(() -> folder + "/" + path + ", the in-process service on characters " + lines)
+                    .isEqualTo(replacements);
+
+            assertThat(commandLine(testCase.before(), "--character-ranges", characters, "-"))
+                    .as(() -> folder + "/" + path + ", the command line printing characters " + lines)
+                    .isEqualTo(Utils.applyReplacements(testCase.before(), replacements));
+        });
+    }
+
+    /**
+     * The tests of the case files under {@code folders}, laid out by the visitor of JDK {@code javaVersion} whatever
+     * JDK runs them: the before block gives the after block, and formatting that again changes nothing. Only {@link
+     * Formatter#formatSourceAndFixImports}: the other surfaces choose the visitor the same way, and {@link #casesIn}
+     * checks them on the running JDK.
+     */
+    static List<DynamicTest> casesThroughVisitorOf(int javaVersion, String... folders) throws Exception {
+        var formatter =
+                new Formatter(JavaFormatterOptions.builder().style(Style.OJF).build(), false, javaVersion);
+        return testsOf(folders, (folder, path, testCase) -> formatsTwice(formatter, folder, path, testCase));
+    }
+
+    /** What one test checks of one case file. */
+    private interface CaseCheck {
+        void check(String folder, String path, CaseFile testCase) throws Exception;
+    }
+
+    private static List<DynamicTest> testsOf(String[] folders, CaseCheck check) throws Exception {
         var tests = new ArrayList<DynamicTest>();
 
         for (var folder : folders) {
@@ -68,37 +106,28 @@ final class FormatterCasesTest {
 
                 tests.add(DynamicTest.dynamicTest(name, () -> {
                     var testCase = CaseFile.parse(path, Files.readString(root.resolve(path)));
-                    var once = FORMATTER.formatSourceAndFixImports(testCase.before());
-
-                    assertThat(once)
-                            .as(() -> folder + "/" + path + ", first run, " + testCase.firstDifference(once))
-                            .isEqualTo(testCase.after());
-
-                    var twice = FORMATTER.formatSourceAndFixImports(once);
-
-                    assertThat(twice)
-                            .as(() -> folder + "/" + path + ", second run, " + testCase.firstDifference(twice))
-                            .isEqualTo(once);
-
-                    var lines = changedLines(testCase);
-                    var characters = lines.lowerEndpoint() + ":" + (lines.upperEndpoint() - 1);
-                    List<Replacement> replacements = MAPPER.readValue(
-                            commandLine(
-                                    testCase.before(), "--character-ranges", characters, "--output-replacements", "-"),
-                            new TypeReference<>() {});
-
-                    assertThat(SERVICE.getFormatReplacements(testCase.before(), List.of(lines)))
-                            .as(() -> folder + "/" + path + ", the in-process service on characters " + lines)
-                            .isEqualTo(replacements);
-
-                    assertThat(commandLine(testCase.before(), "--character-ranges", characters, "-"))
-                            .as(() -> folder + "/" + path + ", the command line printing characters " + lines)
-                            .isEqualTo(Utils.applyReplacements(testCase.before(), replacements));
+                    check.check(folder, path, testCase);
                 }));
             }
         }
 
         return tests;
+    }
+
+    /** Formatting the before block gives the after block, and formatting that again changes nothing. */
+    private static void formatsTwice(Formatter formatter, String folder, String path, CaseFile testCase)
+            throws FormatterException {
+        var once = formatter.formatSourceAndFixImports(testCase.before());
+
+        assertThat(once)
+                .as(() -> folder + "/" + path + ", first run, " + testCase.firstDifference(once))
+                .isEqualTo(testCase.after());
+
+        var twice = formatter.formatSourceAndFixImports(once);
+
+        assertThat(twice)
+                .as(() -> folder + "/" + path + ", second run, " + testCase.firstDifference(twice))
+                .isEqualTo(once);
     }
 
     /**
