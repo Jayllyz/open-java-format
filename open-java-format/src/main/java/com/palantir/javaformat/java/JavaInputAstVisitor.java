@@ -33,6 +33,8 @@ import static com.palantir.javaformat.java.Trees.skipParen;
 import static com.sun.source.tree.Tree.Kind.ANNOTATION;
 import static com.sun.source.tree.Tree.Kind.EXTENDS_WILDCARD;
 import static com.sun.source.tree.Tree.Kind.STRING_LITERAL;
+import static com.sun.tools.javac.code.Flags.COMPACT_RECORD_CONSTRUCTOR;
+import static com.sun.tools.javac.code.Flags.RECORD;
 
 import com.google.common.base.Enums;
 import com.google.common.base.MoreObjects;
@@ -75,6 +77,7 @@ import com.sun.source.tree.BinaryTree;
 import com.sun.source.tree.BindingPatternTree;
 import com.sun.source.tree.BlockTree;
 import com.sun.source.tree.BreakTree;
+import com.sun.source.tree.CaseLabelTree;
 import com.sun.source.tree.CaseTree;
 import com.sun.source.tree.CatchTree;
 import com.sun.source.tree.ClassTree;
@@ -400,16 +403,8 @@ public class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
         return null;
     }
 
-    @Nullable
-    private static final Method COMPILATION_UNIT_TREE_GET_MODULE =
-            maybeGetMethod(CompilationUnitTree.class, "getModule");
-
     protected void handleModule(boolean first, CompilationUnitTree node) {
-        if (COMPILATION_UNIT_TREE_GET_MODULE == null) {
-            // Java < 17, see https://bugs.openjdk.java.net/browse/JDK-8255464
-            return;
-        }
-        ModuleTree module = (ModuleTree) invoke(COMPILATION_UNIT_TREE_GET_MODULE, node);
+        ModuleTree module = node.getModule();
         if (module != null) {
             if (!first) {
                 builder.blankLineWanted(BlankLineWanted.YES);
@@ -1287,32 +1282,11 @@ public class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
         return null;
     }
 
-    @Nullable
-    private static final Method BINDING_PATTERN_TREE_GET_VARIABLE =
-            maybeGetMethod(BindingPatternTree.class, "getVariable");
-
-    @Nullable
-    private static final Method BINDING_PATTERN_TREE_GET_TYPE = maybeGetMethod(BindingPatternTree.class, "getType");
-
-    @Nullable
-    private static final Method BINDING_PATTERN_TREE_GET_BINDING =
-            maybeGetMethod(BindingPatternTree.class, "getBinding");
-
     @Override
     public Void visitBindingPattern(BindingPatternTree node, Void unused) {
         sync(node);
-        if (BINDING_PATTERN_TREE_GET_VARIABLE != null) {
-            VariableTree variableTree = (VariableTree) invoke(BINDING_PATTERN_TREE_GET_VARIABLE, node);
-            visitBindingPattern(variableTree.getModifiers(), variableTree.getType(), variableTree.getName());
-        } else if (BINDING_PATTERN_TREE_GET_TYPE != null && BINDING_PATTERN_TREE_GET_BINDING != null) {
-            Tree type = (Tree) invoke(BINDING_PATTERN_TREE_GET_TYPE, node);
-            Name name = (Name) invoke(BINDING_PATTERN_TREE_GET_BINDING, node);
-            visitBindingPattern(/* modifiers= */ null, type, name);
-        } else {
-            throw new RuntimeException(
-                    "BindingPatternTree must have either getVariable() or both getType() and getBinding(),"
-                            + " but does not");
-        }
+        VariableTree variableTree = node.getVariable();
+        visitBindingPattern(variableTree.getModifiers(), variableTree.getType(), variableTree.getName());
         return null;
     }
 
@@ -1324,11 +1298,9 @@ public class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
         return type.getKind().name().equals("VAR_TYPE");
     }
 
-    private void visitBindingPattern(@Nullable ModifiersTree modifiers, @Nullable Tree type, Name name) {
+    private void visitBindingPattern(ModifiersTree modifiers, @Nullable Tree type, Name name) {
         builder.open(plusFour);
-        if (modifiers != null) {
-            builder.addAll(visitModifiers(modifiers, Direction.HORIZONTAL, Optional.empty()));
-        }
+        builder.addAll(visitModifiers(modifiers, Direction.HORIZONTAL, Optional.empty()));
         if (type == null || isVarType(type)) {
             token("var");
         } else {
@@ -1532,11 +1504,6 @@ public class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
         }
         return null;
     }
-
-    // TODO(fawind): Use Flags.COMPACT_RECORD_CONSTRUCTOR once if/when we drop support for Java 11
-    protected static final long COMPACT_RECORD_CONSTRUCTOR = 1L << 51;
-
-    protected static final long RECORD = 1L << 61;
 
     // TODO: use Flags.IMPLICIT_CLASS once this module compiles with JDK 22 or later (JDK 21 calls
     // bit 19 UNNAMED_CLASS). javac sets it on the class it synthesizes for a compact source file.
@@ -1990,24 +1957,14 @@ public class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
         return true;
     }
 
-    @Nullable
-    private static final Method CASE_TREE_GET_LABELS = maybeGetMethod(CaseTree.class, "getLabels");
-
     @Override
     public Void visitCase(CaseTree node, Void unused) {
         sync(node);
         markForPartialFormat();
         builder.forcedBreak();
-        List<? extends Tree> labels;
-        boolean isDefault;
-        if (CASE_TREE_GET_LABELS != null) {
-            labels = (List<? extends Tree>) invoke(CASE_TREE_GET_LABELS, node);
-            isDefault = labels.size() == 1
-                    && Iterables.getOnlyElement(labels).getKind().name().equals("DEFAULT_CASE_LABEL");
-        } else {
-            labels = node.getExpressions();
-            isDefault = labels.isEmpty();
-        }
+        List<? extends CaseLabelTree> labels = node.getLabels();
+        boolean isDefault =
+                labels.size() == 1 && getOnlyElement(labels).getKind().name().equals("DEFAULT_CASE_LABEL");
         if (isDefault) {
             token("default", ZERO);
         } else {
@@ -4069,17 +4026,9 @@ public class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
         }
     }
 
-    @Nullable
-    private static final Method CLASS_TREE_GET_PERMITS_CLAUSE = maybeGetMethod(ClassTree.class, "getPermitsClause");
-
-    /** Gets the permits clause for the given node. This is only available in Java 15 and later. */
+    /** Gets the permits clause for the given node, empty unless the class or interface is sealed. */
     protected List<? extends Tree> getPermitsClause(ClassTree node) {
-        if (CLASS_TREE_GET_PERMITS_CLAUSE != null) {
-            return (List<? extends Tree>) invoke(CLASS_TREE_GET_PERMITS_CLAUSE, node);
-        } else {
-            // Java < 15
-            return List.of();
-        }
+        return node.getPermitsClause();
     }
 
     private void classDeclarationTypeList(String token, List<? extends Tree> types) {
