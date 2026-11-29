@@ -252,18 +252,16 @@ public final class Formatter {
     }
 
     /**
-     * The visitor that lays out the code on JDK {@code javaVersion}. The visitors for newer JDKs are loaded by name, so
-     * that their classes, built on that JDK's syntax trees, are only loaded where the JDK has them.
+     * The visitor that lays out the code on JDK {@code javaVersion}: {@link JavaInputAstVisitor} up to JDK 20, and from
+     * JDK 21 the visitor for its syntax. That one is loaded by name, so that its class, built on the syntax trees of
+     * JDK 21, is only loaded where the JDK has them.
      */
     @VisibleForTesting
     static JavaInputAstVisitor visitorFor(int javaVersion, OpsBuilder builder, JavaFormatterOptions options) {
         if (javaVersion >= 21) {
             return createVisitor("com.palantir.javaformat.java.java21.Java21InputAstVisitor", builder, options);
-        } else if (javaVersion >= 14) {
-            return createVisitor("com.palantir.javaformat.java.java14.Java14InputAstVisitor", builder, options);
-        } else {
-            return new JavaInputAstVisitor(builder, options.indentationMultiplier());
         }
+        return new JavaInputAstVisitor(builder, options.indentationMultiplier());
     }
 
     private static JavaInputAstVisitor createVisitor(

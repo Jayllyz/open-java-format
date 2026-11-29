@@ -17,7 +17,7 @@
 package com.palantir.javaformat.java.java21;
 
 import com.palantir.javaformat.OpsBuilder;
-import com.palantir.javaformat.java.java14.Java14InputAstVisitor;
+import com.palantir.javaformat.java.JavaInputAstVisitor;
 import com.sun.source.tree.CaseTree;
 import com.sun.source.tree.ConstantCaseLabelTree;
 import com.sun.source.tree.DeconstructionPatternTree;
@@ -30,10 +30,10 @@ import javax.lang.model.element.Name;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Extends {@link Java14InputAstVisitor} with support for AST nodes that were added or modified in
- * Java 21.
+ * Extends {@link JavaInputAstVisitor}, which lays out the code on JDK 17 to 20, with support for AST nodes that were
+ * added or modified in Java 21.
  */
-public class Java21InputAstVisitor extends Java14InputAstVisitor {
+public class Java21InputAstVisitor extends JavaInputAstVisitor {
     // AnyPatternTree (the unnamed pattern `_`, JEP 456) is still a preview API on JDK 21, which this
     // module compiles with, so match it by Tree.Kind name instead of by type.
     private static final String ANY_PATTERN_KIND_NAME = "ANY_PATTERN";
