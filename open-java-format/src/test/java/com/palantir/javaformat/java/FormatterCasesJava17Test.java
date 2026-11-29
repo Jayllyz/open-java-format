@@ -21,8 +21,9 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 
 /**
- * The cases for the syntax of JDK 17, laid out by the visitor of JDK 17 on every JDK. {@link FormatterCasesJava21Test}
- * and the classes for newer JDKs run the same folder through the visitor of the JDK they run on.
+ * The cases for the syntax of JDK 17, laid out by the visitor of JDK 17 on every surface and every JDK.
+ * {@link FormatterCasesJava21Test} and the classes for newer JDKs run the same folder through the visitor of the JDK
+ * they run on, the one that lays out the code there.
  */
 @Execution(ExecutionMode.CONCURRENT)
 final class FormatterCasesJava17Test {

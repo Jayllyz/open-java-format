@@ -17,6 +17,7 @@ package com.palantir.javaformat.java;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Optional.ofNullable;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.io.ByteStreams;
 import com.palantir.javaformat.java.JavaFormatterOptions.Style;
 import java.io.IOException;
@@ -57,11 +58,20 @@ public final class Main {
     private final PrintWriter outWriter;
     private final PrintWriter errWriter;
     private final InputStream inStream;
+    /** The JDK whose visitor lays out the code: the running one, unless a test names another. */
+    private final int visitorVersion;
 
     public Main(PrintWriter outWriter, PrintWriter errWriter, InputStream inStream) {
+        this(outWriter, errWriter, inStream, Formatter.getRuntimeVersion());
+    }
+
+    /** A command line that lays out the code with the visitor of JDK {@code visitorVersion}, see {@link Formatter}. */
+    @VisibleForTesting
+    Main(PrintWriter outWriter, PrintWriter errWriter, InputStream inStream, int visitorVersion) {
         this.outWriter = outWriter;
         this.errWriter = errWriter;
         this.inStream = inStream;
+        this.visitorVersion = visitorVersion;
     }
 
     /**
@@ -148,7 +158,9 @@ public final class Main {
             try {
                 input = Files.readString(path);
                 inputs.put(path, input);
-                results.put(path, executorService.submit(new FormatFileCallable(parameters, input, options)));
+                results.put(
+                        path,
+                        executorService.submit(new FormatFileCallable(parameters, input, options, visitorVersion)));
             } catch (IOException e) {
                 errWriter.println(fileName + ": could not read file: " + e.getMessage());
                 allOk = false;
@@ -220,7 +232,7 @@ public final class Main {
         boolean ok = true;
         boolean anyChanged = false;
         try {
-            String output = new FormatFileCallable(parameters, input, options).call();
+            String output = new FormatFileCallable(parameters, input, options, visitorVersion).call();
             boolean changed = !input.equals(output);
             if (changed && parameters.setExitIfChanged()) {
                 anyChanged = true;

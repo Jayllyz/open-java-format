@@ -34,11 +34,18 @@ class FormatFileCallable implements Callable<String> {
     private final String input;
     private final CommandLineOptions parameters;
     private final JavaFormatterOptions options;
+    private final int visitorVersion;
 
     public FormatFileCallable(CommandLineOptions parameters, String input, JavaFormatterOptions options) {
+        this(parameters, input, options, Formatter.getRuntimeVersion());
+    }
+
+    /** Lays out the code with the visitor of JDK {@code visitorVersion}, see {@link Formatter#visitorFor}. */
+    FormatFileCallable(CommandLineOptions parameters, String input, JavaFormatterOptions options, int visitorVersion) {
         this.input = input;
         this.parameters = parameters;
         this.options = options;
+        this.visitorVersion = visitorVersion;
     }
 
     @Override
@@ -47,7 +54,7 @@ class FormatFileCallable implements Callable<String> {
             return fixImports(input);
         }
 
-        Formatter formatter = Formatter.createFormatter(options);
+        Formatter formatter = new Formatter(options, false, visitorVersion);
         if (parameters.outputReplacements()) {
             return writeFormatReplacements(replacements(formatter));
         }
