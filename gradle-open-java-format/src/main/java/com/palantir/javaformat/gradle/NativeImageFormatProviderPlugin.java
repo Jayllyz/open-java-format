@@ -32,6 +32,9 @@ public abstract class NativeImageFormatProviderPlugin implements Plugin<Project>
 
     static final String NATIVE_CONFIGURATION_NAME = "palantirJavaFormatNative";
 
+    /** The version of open-java-format-native that formats with {@code openjavaformat.native.formatter}. */
+    static final String NATIVE_VERSION_PROPERTY = "openjavaformat.native.formatter.version";
+
     @Override
     public void apply(Project rootProject) {
         checkState(
@@ -39,17 +42,23 @@ public abstract class NativeImageFormatProviderPlugin implements Plugin<Project>
                 "May only apply dev.openjavaformat.java-format-provider to the root project");
 
         Provider<NativePlatform> platform = NativePlatform.current(getProviderFactory());
-        String implementationVersion = JavaFormatExtension.class.getPackage().getImplementationVersion();
+        // The plugin's own version, unless the build names another: a release line that publishes no native image
+        // of its own, as the one for Java 17, formats with a native image of another line.
+        Provider<String> version = getProviderFactory()
+                .gradleProperty(NATIVE_VERSION_PROPERTY)
+                .orElse(String.valueOf(JavaFormatExtension.class.getPackage().getImplementationVersion()));
         var nativeImage = rootProject.getConfigurations().register(NATIVE_CONFIGURATION_NAME, conf -> {
             conf.setDescription("Internal configuration for resolving the open-java-format native image");
             conf.setCanBeConsumed(false);
             conf.setCanBeResolved(true);
             conf.defaultDependencies(deps -> {
-                deps.addAllLater(platform.map(p -> singletonList(rootProject
-                        .getDependencies()
-                        .create(String.format(
-                                "dev.openjavaformat:open-java-format-native:%s:%s@%s",
-                                implementationVersion, p.classifier(), p.extension())))));
+                deps.addAllLater(platform.zip(
+                        version,
+                        (p, v) -> singletonList(rootProject
+                                .getDependencies()
+                                .create(String.format(
+                                        "dev.openjavaformat:open-java-format-native:%s:%s@%s",
+                                        v, p.classifier(), p.extension())))));
             });
         });
         // Resolved in each project that formats, through its own repositories; formatDiff copies the image it gets

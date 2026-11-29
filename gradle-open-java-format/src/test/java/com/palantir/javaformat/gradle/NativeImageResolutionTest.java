@@ -90,20 +90,47 @@ final class NativeImageResolutionTest {
     }
 
     /**
+     * A build that declares no image and names its version in openjavaformat.native.formatter.version formats with the
+     * image of that version, not of the plugin's: the release line for Java 17 publishes none of its own.
+     */
+    @Test
+    void formatDiff_runs_the_native_image_of_the_version_the_build_names() throws Exception {
+        var project = projectNamingTheVersion();
+        commitThenChange(project, "a/" + MAIN_JAVA, "b/" + MAIN_JAVA);
+
+        var result = project.succeeds("formatDiff", "--info");
+
+        assertThat(result.getOutput()).contains("Using the native-image formatter");
+        assertFormatted(project, "a/" + MAIN_JAVA, "b/" + MAIN_JAVA);
+    }
+
+    /**
      * The layout of the docs, with the repositories in the subprojects only, and the image declared in the root project
      * as a release's would be by default. Prints the Gradle user home, where the image is copied to.
      */
     private GradleTestProject project() throws IOException {
         var platform = currentPlatform();
-        writeNativeImage(platform);
+        return project("""
+                dependencies {
+                    palantirJavaFormatNative 'dev.openjavaformat:open-java-format-native:%s:%s@%s'
+                }
+                """.formatted(VERSION, platform.classifier(), platform.extension()));
+    }
+
+    /** The same layout, with no image declared: the plugin asks for the version the build names. */
+    private GradleTestProject projectNamingTheVersion() throws IOException {
+        return project("").gradleProperties(NativeImageFormatProviderPlugin.NATIVE_VERSION_PROPERTY + "=" + VERSION);
+    }
+
+    private GradleTestProject project(String rootDependencies) throws IOException {
+        writeNativeImage(currentPlatform());
         return new GradleTestProject(projectDir)
                 .configurationCache(configurationCache)
                 .withoutRepositories()
                 .pluginsNotApplied("dev.openjavaformat.java-format")
                 .subprojects("a", "b")
                 .gradleProperties("openjavaformat.native.formatter=true")
-                .buildGradle(
-                        """
+                .buildGradle("""
                         subprojects {
                             apply plugin: 'java'
                             apply plugin: 'dev.openjavaformat.java-format'
@@ -111,15 +138,9 @@ final class NativeImageResolutionTest {
                                 maven { url = rootProject.file("%s") }
                             }
                         }
-                        dependencies {
-                            palantirJavaFormatNative 'dev.openjavaformat:open-java-format-native:%s:%s@%s'
-                        }
+                        %s
                         println "gradleUserHome=${gradle.gradleUserHomeDir}"
-                        """,
-                        NATIVE_REPO.toAbsolutePath().toString().replace('\\', '/'),
-                        VERSION,
-                        platform.classifier(),
-                        platform.extension());
+                        """, NATIVE_REPO.toAbsolutePath().toString().replace('\\', '/'), rootDependencies);
     }
 
     private static void assertFormatted(GradleTestProject project, String... files) {
