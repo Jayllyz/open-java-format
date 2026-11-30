@@ -27,6 +27,23 @@ and published from this repository.
 
 Why the project exists is in the [manifesto](https://openjavaformat.dev/manifesto/).
 
+## The 17 line
+
+This branch, `17.X.X`, is the formatter and the Gradle plugin built for Java 17, for builds that run on JDK 17 to
+20: Maven builds such as those of apache/maven-parent and the Plexus and MojoHaus parents, and Gradle builds whose
+daemon runs on JDK 17. On every file that javac 17 parses, a 17.x formats exactly as the 21.x of the same minor
+version: 17.1.x as 21.1.x. On JDK 21 and later, use 21.x, from the `21.X.X` branch.
+
+- **What it publishes.** `open-java-format`, `-spi` and `-jdk-bootstrap` on Maven Central, the Gradle plugin on the
+  Gradle Plugin Portal, and the runnable jar on the GitHub release. The native image, the IDE plugins, the .deb
+  packages and the WebAssembly module do not depend on the JDK a build runs on, and come with the 21 line.
+- **The Gradle plugin's native formatter.** Set `openjavaformat.native.formatter.version` to the 21 release of the
+  same minor version, `21.1.2` for 17.1.x, and the plugin runs that native image. Without it the plugin asks for a
+  native image of its own version, which the 17 line does not publish.
+- **What reaches it.** Backports from 21.X.X: changes to the output, and fixes for crashes and security issues.
+  Syntax newer than Java 17 stays on the 21 line.
+- **How long it lives.** As long as large projects build on JDK 17. This README announces its last release.
+
 ## Get started
 
 Each page is short and every command on it was run against the published artifacts.
@@ -114,8 +131,9 @@ private static void configureResolvedVersionsWithVersionMapping(Project project)
 
 A version is three numbers, `<java>.<minor>.<build>`, and each one answers a question of its own.
 
-- **The first is the Java version the formatter is built for**, 21 today. It moves when the minimum
-  Java version moves.
+- **The first is the Java version the formatter is built for**: 17 on this line, 21 on the main one.
+  It moves when the minimum Java version moves. The 17 line follows the minor versions of the 21
+  line, 17.1.x formats as 21.1.x does, and its third number counts its own releases.
 - **The second moves with every change to the output**: a fix in wrapping or alignment, a new rule,
   a new feature. A newer minor version can reformat code that the previous one left alone.
 - **The third moves with fixes that leave the output alone**: a crash, a regression, an internal
@@ -129,54 +147,34 @@ fixes made the output differ from upstream, that numbering lost its meaning.
 
 ## Building and testing locally
 
-[mise](https://mise.jdx.dev/) pins the tooling: `mise.toml` installs Temurin 21 and
-[act](https://github.com/nektos/act).
+This is the 17 line: everything builds and runs on JDK 17. [mise](https://mise.jdx.dev/) pins the
+tooling: `mise.toml` installs Temurin 17 and [act](https://github.com/nektos/act).
 
 ```bash
 mise trust && mise install
-./gradlew check     # what the CI build job runs: the tests, Checkstyle and forbidden-apis
+./gradlew check     # what the CI build job runs: the tests and forbidden-apis
 ```
 
-`-PjavaRuntime=25` runs the same tests on JDK 25, as CI's `jdk` jobs do for 25, 26 and 27, and for
-the early-access builds of 28, where value classes are a preview feature and the `value` modifier
-tests run. The code is compiled for Java 21 either way. Gradle has to find that JDK: installed with
-mise, or named with `-Porg.gradle.java.installations.paths=/path/to/jdk`.
+Error Prone, NullAway and Checkstyle do not run on this line: their releases are built for Java 21,
+and the code they would check is checked on the 21 line, from which it comes here as backports.
 
 The Gradle plugins' tests build their projects with Gradle 9.3.1, the oldest the plugins support.
-`-PtestkitGradleVersion=9.8.0` builds them with another, as CI's JDK 27 leg does: 9.3.1 does not run
-on Java 27, and 9.8.0 is the oldest release that does.
 
 Nothing inside the build downloads a JDK. `gradle.properties` turns toolchain auto-download off and
-reads the installations from `JDK21_HOME` and `GRAALVM_HOME`, so a missing JDK is an error you can
-read rather than a silent download.
+reads the installation from `JDK17_HOME`, so a missing JDK is an error you can read rather than a
+silent download.
 
-The native image needs a GraalVM 25 behind `GRAALVM_HOME`. CI installs it with
-`graalvm/setup-graalvm` and builds the image in a job of its own:
-
-```bash
-./gradlew -PnativeImage=true :open-java-format-native:nativeCompile
-```
-
-GraalVM has to come from outside Gradle: unpacking a JDK that Gradle downloaded itself does not
-preserve the symlink GraalVM ships at `bin/native-image`, and `nativeCompile` then fails on an empty,
-unexecutable file.
-
-### WebAssembly module
-
-The playground on openjavaformat.dev runs the formatter in the browser, compiled to WebAssembly by
-GraalVM's Web Image backend. CI builds and tests it in its `wasm` job, the release workflow in its
-own, and the zip goes on the GitHub release; `./gradlew build` leaves it out. Web Image ships in Oracle GraalVM only, so the
-module needs Oracle GraalVM 25 behind `GRAALVM_HOME`, Binaryen 119 or later (`wasm-opt`) on the
-`PATH`, and Node.js 24 or later for the tests:
+The released Gradle plugin that formats this repository is built for Java 21, so the 17 line applies
+none until 17.1.0 is out. Until then, format the files you change with the 21 line's runnable jar on
+JDK 21:
 
 ```bash
-./gradlew -Pwasm=true :open-java-format-wasm:wasmTest   # build, then test in Node against the runnable jar
-./gradlew -Pwasm=true :open-java-format-wasm:wasmDev    # a bare page next to the module, to try it
-jwebserver -d "$PWD/open-java-format-wasm/build/wasm-dev"
+java -jar open-java-format-21.1.2-all.jar --replace <files>
 ```
 
-Without `-Pwasm=true` the subproject is not part of the build at all: it compiles against
-`org.graalvm.webimage.api`, a module of Oracle GraalVM that no other JDK has.
+The native image, the IntelliJ and Eclipse plugins, the WebAssembly module and the benchmarks are
+built on the 21 line. Here they stay in the tree, commented out in `settings.gradle`, so that a
+backport that touches them applies as it is.
 
 ### Running CI locally
 
@@ -186,17 +184,8 @@ is pushed:
 ```bash
 mise run ci:list     # what jobs exist
 mise run ci:lint     # dry-run every job: resolves images, actions and steps, executes nothing
-mise run ci:build    # actually run the linux jar+native build job
-mise run ci:native   # actually run the linux-aarch64 native job
+mise run ci:build    # actually run the build job
 ```
-
-Two caveats:
-
-- **act cannot containerise macOS**, so the `macos-26-intel` leg has to be checked by building the
-  native image on a Mac.
-- **On an Apple Silicon host** the `ubuntu-24.04` container runs as arm64, so the job labelled
-  `ubuntu-latest` produces an aarch64 binary locally. Fine for exercising the workflow, not a
-  substitute for real CI.
 
 ## License and attribution
 
