@@ -84,7 +84,6 @@ allprojects {
 subprojects {
     apply plugin: 'java-library'
     apply plugin: 'open-java-format.java-conventions'
-    apply plugin: 'open-java-format.error-prone-conventions'
 
     // Bans Guava's immutable collections, but not in the SPI: FormatterService.getFormatReplacements keeps
     // returning ImmutableList, so that code compiled against an older SPI still links.

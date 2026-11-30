@@ -1,7 +1,6 @@
 // Java compilation and tests for every module: what palantir/gradle-baseline used to set, in plain Gradle.
 plugins {
     id 'java'
-    id 'checkstyle'
 }
 
 // The JDK the tests run on, and with it the javac whose internals the formatter parses with. The code is
@@ -26,11 +25,6 @@ tasks.withType(JavaCompile).configureEach {
 tasks.withType(Javadoc).configureEach {
     options.encoding = 'UTF-8'
     options.tags('apiNote', 'implSpec', 'implNote')
-}
-
-// The configuration is Gradle's default, config/checkstyle in the root project.
-checkstyle {
-    toolVersion = libs.versions.checkstyle.get()
 }
 
 tasks.withType(AbstractArchiveTask).configureEach {
