@@ -1,16 +1,15 @@
 // Java compilation and tests for every module: what palantir/gradle-baseline used to set, in plain Gradle.
 plugins {
     id 'java'
-    id 'checkstyle'
 }
 
-// The JDK the tests run on, and with it the javac whose internals the formatter parses with. The code is
-// compiled for 21 whatever this says. CI's `jdk` jobs pass -PjavaRuntime=25 and so on.
-ext.javaRuntime = providers.gradleProperty('javaRuntime').getOrElse('21')
+// The JDK the tests run on, and with it the javac whose internals the formatter parses with. The 17 line builds and
+// tests on JDK 17 only; 21.x is the line for JDK 21 and later.
+ext.javaRuntime = providers.gradleProperty('javaRuntime').getOrElse('17')
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
+        languageVersion = JavaLanguageVersion.of(17)
     }
 }
 
@@ -26,11 +25,6 @@ tasks.withType(JavaCompile).configureEach {
 tasks.withType(Javadoc).configureEach {
     options.encoding = 'UTF-8'
     options.tags('apiNote', 'implSpec', 'implNote')
-}
-
-// The configuration is Gradle's default, config/checkstyle in the root project.
-checkstyle {
-    toolVersion = libs.versions.checkstyle.get()
 }
 
 tasks.withType(AbstractArchiveTask).configureEach {

@@ -28,7 +28,7 @@ final class FormatterExceptions {
         return new FormatterException(Iterables.transform(diagnostics, FormatterExceptions::toFormatterDiagnostic));
     }
 
-    private static FormatterDiagnostic toFormatterDiagnostic(Diagnostic<?> input) {
+    static FormatterDiagnostic toFormatterDiagnostic(Diagnostic<?> input) {
         return FormatterDiagnostic.create(
                 (int) input.getLineNumber(), (int) input.getColumnNumber(), input.getMessage(ENGLISH));
     }

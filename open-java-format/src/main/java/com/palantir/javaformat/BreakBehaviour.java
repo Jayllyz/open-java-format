@@ -104,17 +104,18 @@ public sealed interface BreakBehaviour {
         public void serialize(BreakBehaviour value, JsonGenerator gen, SerializerProvider serializers)
                 throws IOException {
             gen.writeStartObject();
-            switch (value) {
-                case BreakThisLevel() -> gen.writeObjectField("type", "breakThisLevel");
-                case PreferBreakingLastInnerLevel(boolean keepIndentWhenInlined) -> {
-                    gen.writeObjectField("type", "preferBreakingLastInnerLevel");
-                    gen.writeObjectField("keepIndentWhenInlined", keepIndentWhenInlined);
-                }
-                case InlineSuffix() -> gen.writeObjectField("type", "inlineSuffix");
-                case BreakOnlyIfInnerLevelsThenFitOnOneLine(boolean keepIndentWhenInlined) -> {
-                    gen.writeObjectField("type", "breakOnlyIfInnerLevelsThenFitOnOneLine");
-                    gen.writeObjectField("keepIndentWhenInlined", keepIndentWhenInlined);
-                }
+            if (value instanceof BreakThisLevel) {
+                gen.writeObjectField("type", "breakThisLevel");
+            } else if (value instanceof PreferBreakingLastInnerLevel prefer) {
+                gen.writeObjectField("type", "preferBreakingLastInnerLevel");
+                gen.writeObjectField("keepIndentWhenInlined", prefer.keepIndentWhenInlined());
+            } else if (value instanceof InlineSuffix) {
+                gen.writeObjectField("type", "inlineSuffix");
+            } else if (value instanceof BreakOnlyIfInnerLevelsThenFitOnOneLine breakOnly) {
+                gen.writeObjectField("type", "breakOnlyIfInnerLevelsThenFitOnOneLine");
+                gen.writeObjectField("keepIndentWhenInlined", breakOnly.keepIndentWhenInlined());
+            } else {
+                throw new IllegalStateException("Unknown break behaviour: " + value);
             }
             gen.writeEndObject();
         }

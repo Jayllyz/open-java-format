@@ -49,18 +49,18 @@ record CaseFile(String before, String after, int afterLine) {
                     path + ": a case has two lines of six or more dashes, found " + separators.size());
         }
 
-        for (var line : text.substring(0, separators.getFirst().start()).lines().toList()) {
+        for (var line : text.substring(0, separators.get(0).start()).lines().toList()) {
             if (!line.isBlank() && !line.startsWith("#")) {
                 throw new IllegalArgumentException(path
                         + ": there are no settings yet, the header takes blank lines and # comments only: " + line);
             }
         }
 
-        var afterStart = separators.getLast().end();
+        var afterStart = separators.get(1).end();
         var afterLine = (int) text.substring(0, afterStart).lines().count() + 1;
 
         return new CaseFile(
-                text.substring(separators.getFirst().end(), separators.getLast().start()),
+                text.substring(separators.get(0).end(), separators.get(1).start()),
                 text.substring(afterStart),
                 afterLine);
     }

@@ -1,7 +1,7 @@
 # Development tooling for open-java-format.
 #
 [tools]
-java = "temurin-21"
+java = "temurin-17"
 act = "latest"
 
 [tasks."ci:list"]
@@ -13,12 +13,8 @@ description = "Dry-run every CI job: resolves images, actions and steps, execute
 run = "act push --dryrun"
 
 [tasks."ci:build"]
-description = "Run the linux jar+native build job locally in Docker (slow: downloads JDKs, runs all tests)"
-run = "act push --job build --env JAVA_HOME=/opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.12-101.0.LTS/arm64"
-
-[tasks."ci:native"]
-description = "Run the linux-aarch64 native job locally in Docker"
-run = "act push --job native --matrix runner:ubuntu-26.04-arm"
+description = "Run the build job locally in Docker (slow: downloads the JDK, runs all tests)"
+run = "act push --job build"
 
 # ---- GitHub Actions secrets ----
 # Read from 1Password at apply time; nothing secret is stored in the repo. Requires gh

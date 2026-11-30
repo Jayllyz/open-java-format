@@ -6,8 +6,10 @@ buildscript {
 
     dependencies {
         classpath 'com.gradle.publish:plugin-publish-plugin:2.2.1'
-        // The released open-java-format formats this repository, not the one being built here.
-        classpath 'dev.openjavaformat:gradle-open-java-format:21.0.2'
+        // The released open-java-format formats this repository, not the one being built here. The 21 line's
+        // plugin does not load on Gradle with JDK 17, so the 17 line applies none until 17.1.0 is out; until then,
+        // changes made on the branch are formatted with the 21 line's -all.jar.
+        // classpath 'dev.openjavaformat:gradle-open-java-format:21.0.2'
         classpath 'me.champeau.jmh:jmh-gradle-plugin:0.7.4'
     }
 }
@@ -47,7 +49,7 @@ def javacInternalExports = [
 ]
 
 allprojects {
-    apply plugin: 'dev.openjavaformat.java-format'
+    // apply plugin: 'dev.openjavaformat.java-format'
 
     // The fork's Maven group (README, "Coordinates"). The Java packages stay com.palantir.javaformat.
     group = 'dev.openjavaformat'
@@ -84,7 +86,6 @@ allprojects {
 subprojects {
     apply plugin: 'java-library'
     apply plugin: 'open-java-format.java-conventions'
-    apply plugin: 'open-java-format.error-prone-conventions'
 
     // Bans Guava's immutable collections, but not in the SPI: FormatterService.getFormatReplacements keeps
     // returning ImmutableList, so that code compiled against an older SPI still links.

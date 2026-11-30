@@ -20,7 +20,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.palantir.javaformat.OpsBuilder;
 import com.palantir.javaformat.java.JavaFormatterOptions.Style;
-import com.palantir.javaformat.java.java21.Java21InputAstVisitor;
 import java.io.ByteArrayInputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -28,23 +27,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledForJreRange;
 import org.junit.jupiter.api.condition.JRE;
 
-/** Which visitor lays out the code on which JDK: one for JDK 17 to 20, and {@link Java21InputAstVisitor} from 21. */
+/** Which visitor lays out the code on which JDK: on the 17 line, the one for JDK 17 on every JDK. */
 final class FormatterVisitorTest {
     private static final JavaFormatterOptions OPTIONS =
             JavaFormatterOptions.builder().style(Style.OJF).build();
 
     @Test
-    void jdk21AndLaterGetTheVisitorForJdk21() throws FormatterException {
-        assertThat(visitorFor(21)).isExactlyInstanceOf(Java21InputAstVisitor.class);
-        assertThat(visitorFor(25)).isExactlyInstanceOf(Java21InputAstVisitor.class);
-    }
-
-    @Test
-    void jdk17To20GetOneVisitorThatIsNotTheOneForJdk21() throws FormatterException {
-        var visitor = visitorFor(17);
-
-        assertThat(visitor).isNotInstanceOf(Java21InputAstVisitor.class);
-        assertThat(visitorFor(20)).isExactlyInstanceOf(visitor.getClass());
+    void everyJdkGetsTheVisitorForJdk17() throws FormatterException {
+        assertThat(visitorFor(17)).isExactlyInstanceOf(JavaInputAstVisitor.class);
+        assertThat(visitorFor(20)).isExactlyInstanceOf(JavaInputAstVisitor.class);
+        assertThat(visitorFor(21)).isExactlyInstanceOf(JavaInputAstVisitor.class);
+        assertThat(visitorFor(25)).isExactlyInstanceOf(JavaInputAstVisitor.class);
     }
 
     /**

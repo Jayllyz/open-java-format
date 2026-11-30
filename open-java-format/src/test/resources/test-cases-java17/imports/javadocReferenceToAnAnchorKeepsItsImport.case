@@ -1,0 +1,25 @@
+# A Javadoc reference to an anchor of a type keeps the import of the type, in {@link}, {@linkplain} and @see alike.
+# javadoc reads such a reference from JDK 20 on; javac 17 does not parse it, and the 17 line still keeps the import.
+----------
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.Unused;
+
+/**
+ * See {@link Set##unmodifiable Set.of} and {@linkplain List##lists lists}.
+ *
+ * @see Map##views
+ */
+public class Test {}
+----------
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * See {@link Set##unmodifiable Set.of} and {@linkplain List##lists lists}.
+ *
+ * @see Map##views
+ */
+public class Test {}

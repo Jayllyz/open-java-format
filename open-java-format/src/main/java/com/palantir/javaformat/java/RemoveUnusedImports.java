@@ -26,6 +26,7 @@ import com.google.common.collect.TreeRangeMap;
 import com.google.common.collect.TreeRangeSet;
 import com.palantir.javaformat.Newlines;
 import com.sun.source.doctree.DocCommentTree;
+import com.sun.source.doctree.ErroneousTree;
 import com.sun.source.doctree.ReferenceTree;
 import com.sun.source.tree.CaseTree;
 import com.sun.source.tree.IdentifierTree;
@@ -48,6 +49,8 @@ import java.lang.reflect.Method;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -55,6 +58,10 @@ import org.jspecify.annotations.Nullable;
  * in javadoc are replaced with fully qualified names.
  */
 public class RemoveUnusedImports {
+
+    /** {@code {@link}}, {@code {@linkplain}} or {@code @see} and a reference to an anchor, with its first name. */
+    private static final Pattern ANCHOR_REFERENCE = Pattern.compile("(?:\\{@link(?:plain)?|@see)\\s+"
+            + "(\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*)[\\p{javaJavaIdentifierPart}.]*##");
 
     // Visits an AST, recording all simple names that could refer to imported
     // types and also any javadoc references that could refer to imported
@@ -134,6 +141,18 @@ public class RemoveUnusedImports {
         class DocTreeScanner extends DocTreePathScanner<Void, Void> {
             @Override
             public Void visitIdentifier(com.sun.source.doctree.IdentifierTree node, Void aVoid) {
+                return null;
+            }
+
+            // A reference to an anchor of a type, {@link Set##anchor}, which javadoc reads from JDK 20 on, is a
+            // reference whose qualifier is Set to javac 21, and the tag an erroneous tree to javac 17. Record the
+            // first name of the qualifier, as visitReference does on JDK 21.
+            @Override
+            public Void visitErroneous(ErroneousTree node, Void unused) {
+                Matcher anchorReference = ANCHOR_REFERENCE.matcher(node.getBody());
+                if (anchorReference.lookingAt()) {
+                    usedInJavadoc.put(anchorReference.group(1), null);
+                }
                 return null;
             }
 
