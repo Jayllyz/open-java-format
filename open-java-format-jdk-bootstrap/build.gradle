@@ -16,11 +16,12 @@ dependencies {
     testImplementation libs.assertj
     testImplementation libs.jackson.databind
 
-    formatterNativeImage(project(':open-java-format-native')) {
-        attributes {
-            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, project.objects.named(LibraryElements, 'nativeImage'))
-        }
-    }
+    // The 17 line builds no native image: open-java-format-native is not in settings.gradle.
+    // formatterNativeImage(project(':open-java-format-native')) {
+    //     attributes {
+    //         attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, project.objects.named(LibraryElements, 'nativeImage'))
+    //     }
+    // }
 }
 
 tasks.named('test', Test.class) {
