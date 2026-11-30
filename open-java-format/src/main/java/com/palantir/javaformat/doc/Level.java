@@ -222,13 +222,17 @@ public final class Level extends Doc {
         }
 
         State apply(BreakBehaviour breakBehaviour) {
-            return switch (breakBehaviour) {
-                case BreakThisLevel() -> breakThisLevel();
-                case PreferBreakingLastInnerLevel unused -> preferBreakingLastInnerLevel();
-                case InlineSuffix() -> inlineSuffix();
-                case BreakOnlyIfInnerLevelsThenFitOnOneLine(boolean keepIndentWhenInlined) ->
-                    breakOnlyIfInnerLevelsThenFitOnOneLine(keepIndentWhenInlined);
-            };
+            if (breakBehaviour instanceof BreakThisLevel) {
+                return breakThisLevel();
+            } else if (breakBehaviour instanceof PreferBreakingLastInnerLevel) {
+                return preferBreakingLastInnerLevel();
+            } else if (breakBehaviour instanceof InlineSuffix) {
+                return inlineSuffix();
+            } else if (breakBehaviour instanceof BreakOnlyIfInnerLevelsThenFitOnOneLine breakOnly) {
+                return breakOnlyIfInnerLevelsThenFitOnOneLine(breakOnly.keepIndentWhenInlined());
+            } else {
+                throw new IllegalStateException("Unknown break behaviour: " + breakBehaviour);
+            }
         }
 
         private Exploration breakNormally(State state) {
@@ -561,78 +565,78 @@ public final class Level extends Doc {
             boolean isSimpleInlining,
             State state) {
         // Try to fit the entire inner prefix if it's that kind of level.
-        return switch (innerLevel.getBreakBehaviour()) {
-            case PreferBreakingLastInnerLevel(boolean keepIndentWhenInlined) -> {
-                State state1 =
-                        keepIndentWhenInlined ? state.withIndentIncrementedBy(innerLevel.getPlusIndent()) : state;
+        var breakBehaviour = innerLevel.getBreakBehaviour();
+        if (breakBehaviour instanceof PreferBreakingLastInnerLevel prefer) {
+            boolean keepIndentWhenInlined = prefer.keepIndentWhenInlined();
+            State state1 = keepIndentWhenInlined ? state.withIndentIncrementedBy(innerLevel.getPlusIndent()) : state;
 
-                yield explorationNode
-                        .newChildNode(innerLevel, state1)
-                        .maybeExplore(
-                                "recurse into inner tryBreakLastLevel",
-                                state1,
-                                exp -> innerLevel.tryBreakLastLevel(
-                                        commentsHelper, maxWidth, state1, exp, isSimpleInlining))
-                        .map(Exploration::markAccepted);
-            }
-            case InlineSuffix() ->
-                explorationNode
-                        .newChildNode(innerLevel, state)
-                        .maybeExplore(
-                                "recurse into inner tryInlineSuffix",
-                                state,
-                                exp -> innerLevel.tryInlineSuffix(
-                                        commentsHelper, maxWidth, state, exp, isSimpleInlining))
-                        .map(Exploration::markAccepted);
-            case BreakOnlyIfInnerLevelsThenFitOnOneLine(boolean keepIndentWhenInlined) -> {
-                // This case currently only matches lambda _expressions_ (without curlies)
-                State state1 =
-                        keepIndentWhenInlined ? state.withIndentIncrementedBy(innerLevel.getPlusIndent()) : state;
+            return explorationNode
+                    .newChildNode(innerLevel, state1)
+                    .maybeExplore(
+                            "recurse into inner tryBreakLastLevel",
+                            state1,
+                            exp -> innerLevel.tryBreakLastLevel(
+                                    commentsHelper, maxWidth, state1, exp, isSimpleInlining))
+                    .map(Exploration::markAccepted);
+        } else if (breakBehaviour instanceof InlineSuffix) {
+            return explorationNode
+                    .newChildNode(innerLevel, state)
+                    .maybeExplore(
+                            "recurse into inner tryInlineSuffix",
+                            state,
+                            exp -> innerLevel.tryInlineSuffix(commentsHelper, maxWidth, state, exp, isSimpleInlining))
+                    .map(Exploration::markAccepted);
+        } else if (breakBehaviour instanceof BreakOnlyIfInnerLevelsThenFitOnOneLine breakOnly) {
+            boolean keepIndentWhenInlined = breakOnly.keepIndentWhenInlined();
+            // This case currently only matches lambda _expressions_ (without curlies)
+            State state1 = keepIndentWhenInlined ? state.withIndentIncrementedBy(innerLevel.getPlusIndent()) : state;
 
-                String humanDescription = "end tryBreakLastLevel chain -> breakOnlyIfInnerLevelsThenFitOnOneLine";
-                LevelNode levelNode = explorationNode.newChildNode(innerLevel, state1);
-                yield levelNode
-                        .maybeExplore(humanDescription, state1, exp -> {
-                            // Not all levels would look good if inlined in this position, so we accept
-                            // levels that are meant to look good even if partially inlined, e.g. method
-                            // chains, which will catch things like builders, but not other kinds of levels like
-                            // constant expressions.
-                            // See the palantir-expression-lambdas cases in test-cases-java17/testdata for an example of
-                            // what this is trying to avoid.
+            String humanDescription = "end tryBreakLastLevel chain -> breakOnlyIfInnerLevelsThenFitOnOneLine";
+            LevelNode levelNode = explorationNode.newChildNode(innerLevel, state1);
+            return levelNode
+                    .maybeExplore(humanDescription, state1, exp -> {
+                        // Not all levels would look good if inlined in this position, so we accept
+                        // levels that are meant to look good even if partially inlined, e.g. method
+                        // chains, which will catch things like builders, but not other kinds of levels like
+                        // constant expressions.
+                        // See the palantir-expression-lambdas cases in test-cases-java17/testdata for an example of
+                        // what this is trying to avoid.
 
-                            // For this, need to actually check the last inner level of `lastLevel` (2 levels down).
-                            if (innerLevel.docs.isEmpty() || !(getLast(innerLevel.docs) instanceof Level)) {
+                        // For this, need to actually check the last inner level of `lastLevel` (2 levels down).
+                        if (innerLevel.docs.isEmpty() || !(getLast(innerLevel.docs) instanceof Level)) {
+                            return Optional.empty();
+                        }
+                        Level lastLevel2 = ((Level) getLast(innerLevel.docs));
+                        switch (lastLevel2.getBreakabilityIfLastLevel()) {
+                            case ABORT, CHECK_INNER -> {
                                 return Optional.empty();
                             }
-                            Level lastLevel2 = ((Level) getLast(innerLevel.docs));
-                            switch (lastLevel2.getBreakabilityIfLastLevel()) {
-                                case ABORT, CHECK_INNER -> {
-                                    return Optional.empty();
-                                }
-                                case ACCEPT_INLINE_CHAIN -> {
-                                    Exploration broken =
-                                            innerLevel.breakNormally(state, levelNode, commentsHelper, maxWidth);
-                                    return innerLevel.handle_breakOnlyIfInnerLevelsThenFitOnOneLine(
-                                            commentsHelper,
-                                            maxWidth,
-                                            state1,
-                                            broken.state(),
-                                            keepIndentWhenInlined,
-                                            explorationNode);
-                                }
-                                case ACCEPT_INLINE_CHAIN_IF_SIMPLE_OTHERWISE_CHECK_INNER -> {
-                                    // specific to lambda body expressions - falls back to `breakNormally` in
-                                    // `preferBreakingLastInnerLevel`
-                                    return Optional.empty();
-                                }
-                                default -> throw new RuntimeException("Unknown breakabilityIfLastLevel: " + lastLevel2);
+                            case ACCEPT_INLINE_CHAIN -> {
+                                Exploration broken =
+                                        innerLevel.breakNormally(state, levelNode, commentsHelper, maxWidth);
+                                return innerLevel.handle_breakOnlyIfInnerLevelsThenFitOnOneLine(
+                                        commentsHelper,
+                                        maxWidth,
+                                        state1,
+                                        broken.state(),
+                                        keepIndentWhenInlined,
+                                        explorationNode);
                             }
-                        })
-                        .map(Exploration::markAccepted);
-            }
+                            case ACCEPT_INLINE_CHAIN_IF_SIMPLE_OTHERWISE_CHECK_INNER -> {
+                                // specific to lambda body expressions - falls back to `breakNormally` in
+                                // `preferBreakingLastInnerLevel`
+                                return Optional.empty();
+                            }
+                            default -> throw new RuntimeException("Unknown breakabilityIfLastLevel: " + lastLevel2);
+                        }
+                    })
+                    .map(Exploration::markAccepted);
+        } else if (breakBehaviour instanceof BreakThisLevel) {
             // We don't know how to fit the inner level on the same line, so bail out.
-            case BreakThisLevel() -> Optional.empty();
-        };
+            return Optional.empty();
+        } else {
+            throw new IllegalStateException("Unknown break behaviour: " + breakBehaviour);
+        }
     }
 
     /**

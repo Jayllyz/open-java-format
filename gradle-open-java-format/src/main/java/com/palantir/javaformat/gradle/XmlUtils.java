@@ -135,32 +135,33 @@ public class XmlUtils {
     }
 
     private static void printInline(Node node, StringBuilder out) {
-        switch (node) {
-            case Element element -> {
-                printStartTag(element, out);
-                var children = children(element);
-                if (children.isEmpty()) {
-                    out.append(" />");
-                } else {
-                    out.append('>');
-                    for (var child : children) {
-                        printInline(child, out);
-                    }
-                    out.append("</").append(element.getTagName()).append('>');
+        if (node instanceof Element element) {
+            printStartTag(element, out);
+            var children = children(element);
+            if (children.isEmpty()) {
+                out.append(" />");
+            } else {
+                out.append('>');
+                for (var child : children) {
+                    printInline(child, out);
                 }
+                out.append("</").append(element.getTagName()).append('>');
             }
-            case CDATASection cdata ->
-                out.append("<![CDATA[").append(cdata.getData()).append("]]>");
-            case Text text -> out.append(escape(text.getData(), false));
-            case Comment comment -> out.append("<!--").append(comment.getData()).append("-->");
-            case ProcessingInstruction instruction -> {
-                out.append("<?").append(instruction.getTarget());
-                if (!instruction.getData().isEmpty()) {
-                    out.append(' ').append(instruction.getData());
-                }
-                out.append("?>");
+        } else if (node instanceof CDATASection cdata) {
+            // Before Text, which a CDATASection also is.
+            out.append("<![CDATA[").append(cdata.getData()).append("]]>");
+        } else if (node instanceof Text text) {
+            out.append(escape(text.getData(), false));
+        } else if (node instanceof Comment comment) {
+            out.append("<!--").append(comment.getData()).append("-->");
+        } else if (node instanceof ProcessingInstruction instruction) {
+            out.append("<?").append(instruction.getTarget());
+            if (!instruction.getData().isEmpty()) {
+                out.append(' ').append(instruction.getData());
             }
-            default -> throw new IllegalArgumentException("Unexpected XML node: " + node);
+            out.append("?>");
+        } else {
+            throw new IllegalArgumentException("Unexpected XML node: " + node);
         }
     }
 

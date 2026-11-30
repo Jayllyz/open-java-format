@@ -134,10 +134,13 @@ public final class Main {
 
     private int formatFiles(CommandLineOptions parameters, JavaFormatterOptions options) {
         int numThreads = Math.min(MAX_THREADS, parameters.files().size());
-        // Closing the pool ends its threads, so that a tool that runs Main in-process does not keep them. The close
-        // waits for the submitted tasks, which formatFiles has already waited for.
-        try (ExecutorService executorService = Executors.newFixedThreadPool(numThreads)) {
+        // Shutting the pool down ends its threads, so that a tool that runs Main in-process does not keep them.
+        // formatFiles has already waited for the submitted tasks. Java 17 has no ExecutorService.close.
+        var executorService = Executors.newFixedThreadPool(numThreads);
+        try {
             return formatFiles(parameters, options, executorService);
+        } finally {
+            executorService.shutdown();
         }
     }
 
