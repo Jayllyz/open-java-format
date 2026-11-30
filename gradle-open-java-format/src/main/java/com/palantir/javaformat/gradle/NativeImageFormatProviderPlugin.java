@@ -17,8 +17,8 @@
 package com.palantir.javaformat.gradle;
 
 import static com.google.common.base.Preconditions.checkState;
-import static java.util.Collections.singletonList;
 
+import java.util.List;
 import javax.inject.Inject;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
@@ -42,11 +42,15 @@ public abstract class NativeImageFormatProviderPlugin implements Plugin<Project>
                 "May only apply dev.openjavaformat.java-format-provider to the root project");
 
         Provider<NativePlatform> platform = NativePlatform.current(getProviderFactory());
+        // Gradle takes no null fallback, and the plugin has no Implementation-Version when it runs from its classes,
+        // as in TestKit: String.valueOf then asks for open-java-format-native:null, as the plugin always did.
+        @SuppressWarnings("IdentityConversion")
+        var pluginVersion =
+                String.valueOf(JavaFormatExtension.class.getPackage().getImplementationVersion());
         // The plugin's own version, unless the build names another: a release line that publishes no native image
         // of its own, as the one for Java 17, formats with a native image of another line.
-        Provider<String> version = getProviderFactory()
-                .gradleProperty(NATIVE_VERSION_PROPERTY)
-                .orElse(String.valueOf(JavaFormatExtension.class.getPackage().getImplementationVersion()));
+        Provider<String> version =
+                getProviderFactory().gradleProperty(NATIVE_VERSION_PROPERTY).orElse(pluginVersion);
         var nativeImage = rootProject.getConfigurations().register(NATIVE_CONFIGURATION_NAME, conf -> {
             conf.setDescription("Internal configuration for resolving the open-java-format native image");
             conf.setCanBeConsumed(false);
@@ -54,7 +58,7 @@ public abstract class NativeImageFormatProviderPlugin implements Plugin<Project>
             conf.defaultDependencies(deps -> {
                 deps.addAllLater(platform.zip(
                         version,
-                        (p, v) -> singletonList(rootProject
+                        (p, v) -> List.of(rootProject
                                 .getDependencies()
                                 .create(String.format(
                                         "dev.openjavaformat:open-java-format-native:%s:%s@%s",
