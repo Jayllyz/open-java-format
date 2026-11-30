@@ -70,8 +70,7 @@ public abstract class PalantirJavaFormatPlugin implements Plugin<Project> {
     @DisableCachingByDefault(
             because = "Reformats whatever the working tree currently differs by; there is no reusable output")
     public abstract static class FormatDiffTask extends DefaultTask {
-
-        private static Logger log = Logging.getLogger(FormatDiffTask.class);
+        private final Logger log = Logging.getLogger(FormatDiffTask.class);
 
         @org.gradle.api.tasks.Optional
         @InputFile
@@ -106,6 +105,7 @@ public abstract class PalantirJavaFormatPlugin implements Plugin<Project> {
             var projectDir = getProjectDirectory().get().getAsFile().toPath();
             if (getNativeImage().isPresent()) {
                 log.info("Using the native-image formatter");
+
                 FormatDiff.formatDiff(
                         projectDir,
                         new NativeImageFormatterService(NativeImageAtomicCopy.copyToCache(
@@ -113,6 +113,7 @@ public abstract class PalantirJavaFormatPlugin implements Plugin<Project> {
                                 getGradleUserHome().get().getAsFile())));
             } else {
                 log.info("Using the Java-based formatter");
+
                 FormatDiff.formatDiff(
                         projectDir,
                         FormatterServiceLoader.load(BundledFormatter.jarsUnlessOverridden(

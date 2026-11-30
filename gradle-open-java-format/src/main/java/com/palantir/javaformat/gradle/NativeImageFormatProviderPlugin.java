@@ -22,10 +22,13 @@ import java.util.List;
 import javax.inject.Inject;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
+import org.gradle.api.logging.Logger;
+import org.gradle.api.logging.Logging;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.provider.ProviderFactory;
 
 public abstract class NativeImageFormatProviderPlugin implements Plugin<Project> {
+    private final Logger log = Logging.getLogger(NativeImageFormatProviderPlugin.class);
 
     @Inject
     protected abstract ProviderFactory getProviderFactory();
@@ -41,30 +44,37 @@ public abstract class NativeImageFormatProviderPlugin implements Plugin<Project>
                 rootProject.equals(rootProject.getRootProject()),
                 "May only apply dev.openjavaformat.java-format-provider to the root project");
 
-        Provider<NativePlatform> platform = NativePlatform.current(getProviderFactory());
-        // Gradle takes no null fallback, and the plugin has no Implementation-Version when it runs from its classes,
-        // as in TestKit: String.valueOf then asks for open-java-format-native:null, as the plugin always did.
-        @SuppressWarnings("IdentityConversion")
-        var pluginVersion =
-                String.valueOf(JavaFormatExtension.class.getPackage().getImplementationVersion());
+        Provider<String> pluginVersion = getProviderFactory()
+                .provider(() -> JavaFormatExtension.class.getPackage().getImplementationVersion());
+
         // The plugin's own version, unless the build names another: a release line that publishes no native image
         // of its own, as the one for Java 17, formats with a native image of another line.
-        Provider<String> version =
+        var version =
                 getProviderFactory().gradleProperty(NATIVE_VERSION_PROPERTY).orElse(pluginVersion);
+
+        var platform = NativePlatform.current(getProviderFactory());
+
         var nativeImage = rootProject.getConfigurations().register(NATIVE_CONFIGURATION_NAME, conf -> {
             conf.setDescription("Internal configuration for resolving the open-java-format native image");
             conf.setCanBeConsumed(false);
             conf.setCanBeResolved(true);
+            // Only the default image needs a version: a build that declares its own formats with it without one.
             conf.defaultDependencies(deps -> {
+                if (!version.isPresent()) {
+                    log.warn("Not able to determine the " + NATIVE_VERSION_PROPERTY + " value");
+
+                    return;
+                }
+
                 deps.addAllLater(platform.zip(
                         version,
                         (p, v) -> List.of(rootProject
                                 .getDependencies()
-                                .create(String.format(
-                                        "dev.openjavaformat:open-java-format-native:%s:%s@%s",
-                                        v, p.classifier(), p.extension())))));
+                                .create("dev.openjavaformat:open-java-format-native:%s:%s@%s"
+                                        .formatted(v, p.classifier(), p.extension())))));
             });
         });
+
         // Resolved in each project that formats, through its own repositories; formatDiff copies the image it gets
         // into open-java-format-caches, executable, and runs it from there.
         FormatterClasspath.offerNativeImage(rootProject, nativeImage);

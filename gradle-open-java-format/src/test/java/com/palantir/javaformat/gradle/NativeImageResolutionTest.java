@@ -60,6 +60,8 @@ final class NativeImageResolutionTest {
     private static final String MAIN_JAVA = "src/main/java/Main.java";
     private static final String UNFORMATTED = "class Main {\n        int x;\n}\n";
     private static final String FORMATTED = "class Main {\n    int x;\n}\n";
+    private static final String NO_VERSION_WARNING =
+            "Not able to determine the " + NativeImageFormatProviderPlugin.NATIVE_VERSION_PROPERTY + " value";
 
     @Parameter
     private boolean configurationCache;
@@ -74,7 +76,9 @@ final class NativeImageResolutionTest {
 
         var result = project.succeeds("formatDiff", "--info");
 
-        assertThat(result.getOutput()).contains("Using the native-image formatter");
+        assertThat(result.getOutput())
+                .contains("Using the native-image formatter")
+                .doesNotContain(NO_VERSION_WARNING);
         assertFormatted(project, "a/" + MAIN_JAVA, "b/" + MAIN_JAVA);
         assertRunFromTheCaches(result);
     }
@@ -100,8 +104,25 @@ final class NativeImageResolutionTest {
 
         var result = project.succeeds("formatDiff", "--info");
 
-        assertThat(result.getOutput()).contains("Using the native-image formatter");
+        assertThat(result.getOutput())
+                .contains("Using the native-image formatter")
+                .doesNotContain(NO_VERSION_WARNING);
         assertFormatted(project, "a/" + MAIN_JAVA, "b/" + MAIN_JAVA);
+    }
+
+    /**
+     * A build that declares no image and names no version, with a plugin that has no version of its own, as TestKit
+     * runs it from its classes: the plugin says it cannot tell which image to take, and formatDiff fails without one.
+     */
+    @Test
+    void formatDiff_warns_when_nothing_names_the_version_of_the_native_image() throws Exception {
+        var project = project("");
+        commitThenChange(project, "a/" + MAIN_JAVA, "b/" + MAIN_JAVA);
+
+        var result = project.fails("formatDiff");
+
+        assertThat(result.getOutput()).contains(NO_VERSION_WARNING);
+        assertThat(project.readFile("a/" + MAIN_JAVA)).isEqualTo(UNFORMATTED);
     }
 
     /**
