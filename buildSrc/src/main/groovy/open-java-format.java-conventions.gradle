@@ -3,13 +3,13 @@ plugins {
     id 'java'
 }
 
-// The JDK the tests run on, and with it the javac whose internals the formatter parses with. The code is
-// compiled for 21 whatever this says. CI's `jdk` jobs pass -PjavaRuntime=25 and so on.
-ext.javaRuntime = providers.gradleProperty('javaRuntime').getOrElse('21')
+// The JDK the tests run on, and with it the javac whose internals the formatter parses with. The 17 line builds and
+// tests on JDK 17 only; 21.x is the line for JDK 21 and later.
+ext.javaRuntime = providers.gradleProperty('javaRuntime').getOrElse('17')
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
+        languageVersion = JavaLanguageVersion.of(17)
     }
 }
 

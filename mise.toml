@@ -1,7 +1,7 @@
 # Development tooling for open-java-format.
 #
 [tools]
-java = "temurin-21"
+java = "temurin-17"
 act = "latest"
 
 [tasks."ci:list"]
