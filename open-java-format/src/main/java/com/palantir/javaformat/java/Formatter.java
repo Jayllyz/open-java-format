@@ -105,9 +105,9 @@ public final class Formatter {
 
     /**
      * A formatter that lays out the code with the visitor of JDK {@code visitorVersion}, whatever JDK it runs on, so
-     * that a test can check the visitor of an older JDK on a newer one.
+     * that a test can check the visitor of an older JDK on a newer one. The command line and the service hand it the
+     * version a test gives them.
      */
-    @VisibleForTesting
     Formatter(JavaFormatterOptions options, boolean debugMode, int visitorVersion) {
         this.options = options;
         this.debugMode = debugMode;

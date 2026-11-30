@@ -16,6 +16,7 @@
 package com.palantir.javaformat.java;
 
 import com.google.auto.service.AutoService;
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Range;
 import com.google.common.collect.TreeRangeSet;
@@ -28,9 +29,15 @@ public final class FormatterServiceImpl implements FormatterService {
     private final Formatter formatter;
 
     public FormatterServiceImpl() {
+        this(Formatter.getRuntimeVersion());
+    }
+
+    /** A service that lays out the code with the visitor of JDK {@code visitorVersion}, see {@link Formatter}. */
+    @VisibleForTesting
+    FormatterServiceImpl(int visitorVersion) {
         JavaFormatterOptions options =
                 JavaFormatterOptions.builder().style(Style.OJF).build();
-        formatter = Formatter.createFormatter(options);
+        formatter = new Formatter(options, false, visitorVersion);
     }
 
     @Override

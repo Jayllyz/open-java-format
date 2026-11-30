@@ -41,46 +41,50 @@ import org.junit.jupiter.api.DynamicTest;
  * the command line prints, which the bootstrapping and native services run, and the command line printing text gives
  * what applying them gives. Adding a case is adding a file. The cases are in a folder of the JDK they need, and each
  * JDK has a class that runs the folders it can parse, such as {@link FormatterCasesJava21Test};
- * {@link FormatterCasesJava17Test} runs the cases of JDK 17 through the visitor of JDK 17 on every JDK.
+ * {@link FormatterCasesJava17Test} runs the cases of JDK 17 through the visitor of JDK 17, on every surface and every
+ * JDK.
  */
 final class FormatterCasesTest {
-    private static final Formatter FORMATTER = Formatter.createFormatter(
-            JavaFormatterOptions.builder().style(Style.OJF).build());
-    private static final FormatterService SERVICE = new FormatterServiceImpl();
     private static final ObjectMapper MAPPER =
             JsonMapper.builder().addModule(new GuavaModule()).build();
 
-    /** The tests of the case files under {@code folders} on the test classpath. */
+    /** The tests of the case files under {@code folders} on the test classpath, with the visitor of the running JDK. */
     static List<DynamicTest> casesIn(String... folders) throws Exception {
-        return testsOf(folders, (folder, path, testCase) -> {
-            formatsTwice(FORMATTER, folder, path, testCase);
-
-            var lines = changedLines(testCase);
-            var characters = lines.lowerEndpoint() + ":" + (lines.upperEndpoint() - 1);
-            List<Replacement> replacements = MAPPER.readValue(
-                    commandLine(testCase.before(), "--character-ranges", characters, "--output-replacements", "-"),
-                    new TypeReference<>() {});
-
-            assertThat(SERVICE.getFormatReplacements(testCase.before(), List.of(lines)))
-                    .as(() -> folder + "/" + path + ", the in-process service on characters " + lines)
-                    .isEqualTo(replacements);
-
-            assertThat(commandLine(testCase.before(), "--character-ranges", characters, "-"))
-                    .as(() -> folder + "/" + path + ", the command line printing characters " + lines)
-                    .isEqualTo(Utils.applyReplacements(testCase.before(), replacements));
-        });
+        return casesThroughVisitorOf(Formatter.getRuntimeVersion(), folders);
     }
 
     /**
-     * The tests of the case files under {@code folders}, laid out by the visitor of JDK {@code javaVersion} whatever
-     * JDK runs them: the before block gives the after block, and formatting that again changes nothing. Only {@link
-     * Formatter#formatSourceAndFixImports}: the other surfaces choose the visitor the same way, and {@link #casesIn}
-     * checks them on the running JDK.
+     * The tests of the case files under {@code folders}, laid out by the visitor of JDK {@code javaVersion} on every
+     * surface, whatever JDK runs them.
      */
     static List<DynamicTest> casesThroughVisitorOf(int javaVersion, String... folders) throws Exception {
         var formatter =
                 new Formatter(JavaFormatterOptions.builder().style(Style.OJF).build(), false, javaVersion);
-        return testsOf(folders, (folder, path, testCase) -> formatsTwice(formatter, folder, path, testCase));
+        FormatterService service = new FormatterServiceImpl(javaVersion);
+
+        return testsOf(folders, (folder, path, testCase) -> {
+            formatsTwice(formatter, folder, path, testCase);
+
+            var lines = changedLines(testCase);
+            var characters = lines.lowerEndpoint() + ":" + (lines.upperEndpoint() - 1);
+            List<Replacement> replacements = MAPPER.readValue(
+                    commandLine(
+                            javaVersion,
+                            testCase.before(),
+                            "--character-ranges",
+                            characters,
+                            "--output-replacements",
+                            "-"),
+                    new TypeReference<>() {});
+
+            assertThat(service.getFormatReplacements(testCase.before(), List.of(lines)))
+                    .as(() -> folder + "/" + path + ", the in-process service on characters " + lines)
+                    .isEqualTo(replacements);
+
+            assertThat(commandLine(javaVersion, testCase.before(), "--character-ranges", characters, "-"))
+                    .as(() -> folder + "/" + path + ", the command line printing characters " + lines)
+                    .isEqualTo(Utils.applyReplacements(testCase.before(), replacements));
+        });
     }
 
     /** What one test checks of one case file. */
@@ -168,12 +172,21 @@ final class FormatterCasesTest {
 
     /** What {@code open-java-format} prints for the source on standard input. */
     static String commandLine(String source, String... args) throws UsageException {
+        return commandLine(Formatter.getRuntimeVersion(), source, args);
+    }
+
+    /**
+     * What {@code open-java-format} prints for the source on standard input, laid out by the visitor of JDK
+     * {@code visitorVersion}.
+     */
+    private static String commandLine(int visitorVersion, String source, String... args) throws UsageException {
         var out = new StringWriter();
         var err = new StringWriter();
         var main = new Main(
                 new PrintWriter(out, true),
                 new PrintWriter(err, true),
-                new ByteArrayInputStream(source.getBytes(UTF_8)));
+                new ByteArrayInputStream(source.getBytes(UTF_8)),
+                visitorVersion);
 
         assertThat(main.format(args)).as(err::toString).isZero();
 
