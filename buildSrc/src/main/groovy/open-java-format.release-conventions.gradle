@@ -6,26 +6,19 @@ plugins {
     id 'org.jreleaser'
 }
 
-// Two deployments, one version. A published groupId:artifactId:version can never gain files, so every
-// platform's native binary has to travel in a single deployment — and those binaries come from one CI
-// job per platform, long after the jars are staged. `-PreleaseTarget=native` deploys the binaries those jobs
-// collected, the default deploys the jars; on a tag both read the same version from it.
+// One deployment, the jars: the 17 line publishes no native image, which comes with the 21 line.
 //
 // `-PreleaseTarget=github` deploys nothing. It is for `jreleaserRelease`, which opens a draft GitHub
-// release on the tag with what Maven Central does not carry — the runnable formatter jar, the Gradle
-// plugins' jar, the IntelliJ plugin zip, the Eclipse plugin jar, every platform's native binary as a
-// plain download, the Linux binaries as .deb packages, and the WebAssembly module for openjavaformat.dev's
-// playground — each file signed, plus a checksum file. Its text is release-notes/<version>.md.
+// release on the tag with what Maven Central does not carry — the runnable formatter jar and the Gradle
+// plugins' jar — each file signed, plus a checksum file. Its text is release-notes/<version>.md.
 //
 // Publishing is a run of its own: with JRELEASER_MAVENCENTRAL_DEPLOYMENT_ID set, JReleaser publishes that
 // deployment, which an earlier run uploaded and the Portal validated, and nothing is built. The ID has to
-// be an environment variable: JReleaser 1.26 drops a deploymentId set in the DSL. The release workflow
-// uploads both deployments first and publishes them only once both are in, so a version whose native
-// build fails publishes nothing.
+// be an environment variable: JReleaser 1.26 drops a deploymentId set in the DSL.
 //
 // gradle-open-java-format is not deployed here: the release workflow publishes its plugins to the Gradle
-// Plugin Portal once Maven Central serves the jars and native images they depend on. The GitHub release
-// carries its jar too, built from the same tag.
+// Plugin Portal once Maven Central serves the jars they depend on. The GitHub release carries its jar too,
+// built from the same tag.
 def releaseTarget = providers.gradleProperty('releaseTarget').getOrElse('jars')
 def deploymentToPublish = providers.environmentVariable('JRELEASER_MAVENCENTRAL_DEPLOYMENT_ID').getOrNull()
 def releasedProjects
@@ -35,58 +28,13 @@ if (releaseTarget == 'jars') {
             ':open-java-format',
             ':open-java-format-jdk-bootstrap',
     ]
-} else if (releaseTarget == 'native') {
-    releasedProjects = [':open-java-format-native']
 } else if (releaseTarget == 'github') {
     releasedProjects = []
 } else {
-    throw new GradleException("Unknown -PreleaseTarget=${releaseTarget}: use 'jars', 'native' or 'github'")
+    throw new GradleException("Unknown -PreleaseTarget=${releaseTarget}: use 'jars' or 'github'")
 }
 def stagingRepositories = releasedProjects.collect { path ->
     relativePath(project(path).layout.buildDirectory.dir('staging-deploy'))
-}
-
-// The GitHub release takes the binaries the per-platform jobs collected from -PnativeImages=<dir>, exactly
-// as the native deployment does, the .deb packages built from the Linux ones from -PdebPackages=<dir>, and the
-// WebAssembly module's zip that the wasm job built from -PwasmModule=<dir>.
-def nativeBinaries = []
-def debPackages = []
-def wasmModules = []
-if (releaseTarget == 'github') {
-    def collectedNativeImages = providers.gradleProperty('nativeImages').getOrNull()
-    if (collectedNativeImages == null) {
-        throw new GradleException('-PreleaseTarget=github needs -PnativeImages=<dir> holding the native binaries')
-    }
-    nativeBinaries = fileTree(file(collectedNativeImages)) {
-        include 'open-java-format-*'
-        exclude '**/*.txt'
-    }.files.sort { it.name }
-    if (nativeBinaries.isEmpty()) {
-        throw new GradleException("No native images to release in ${collectedNativeImages}")
-    }
-
-    def collectedDebPackages = providers.gradleProperty('debPackages').getOrNull()
-    if (collectedDebPackages == null) {
-        throw new GradleException('-PreleaseTarget=github needs -PdebPackages=<dir> holding the .deb packages')
-    }
-    debPackages = fileTree(file(collectedDebPackages)) {
-        include 'open-java-format_*.deb'
-    }.files.sort { it.name }
-    // One per Linux binary: the apt repository serves both architectures or neither.
-    if (debPackages*.name.collect { it.replaceAll(/.*_/, '') } != ['amd64.deb', 'arm64.deb']) {
-        throw new GradleException("Expected an amd64 and an arm64 .deb package in ${collectedDebPackages}, found ${debPackages*.name}")
-    }
-
-    def collectedWasmModule = providers.gradleProperty('wasmModule').getOrNull()
-    if (collectedWasmModule == null) {
-        throw new GradleException('-PreleaseTarget=github needs -PwasmModule=<dir> holding open-java-format-wasm-<version>.zip')
-    }
-    wasmModules = fileTree(file(collectedWasmModule)) {
-        include 'open-java-format-wasm-*.zip'
-    }.files.sort { it.name }
-    if (wasmModules.size() != 1) {
-        throw new GradleException("Expected one open-java-format-wasm-<version>.zip in ${collectedWasmModule}, found ${wasmModules.size()}")
-    }
 }
 
 // A provider: the root project sets its version only after applying this plugin, and JReleaser reads the
@@ -107,7 +55,7 @@ jreleaser {
             java {
                 groupId = 'dev.openjavaformat'
                 multiProject = true
-                version = '21'
+                version = '17'
             }
         }
     }
@@ -119,11 +67,14 @@ jreleaser {
             skipTag = true
             tagName = '{{projectVersion}}'
             releaseName = '{{projectVersion}}'
-            // The current release line; it moves when the next line starts. JReleaser assumes main otherwise,
-            // and when GitHub has no such branch it tries to push one, which fails from the tag's checkout.
-            branch = '21.X.X'
+            // The release line of the tag. JReleaser assumes main otherwise, and when GitHub has no such branch
+            // it tries to push one, which fails from the tag's checkout.
+            branch = '17.X.X'
             // Published by hand after a look.
             draft = true
+            // The latest release stays the 21 line's: GitHub ignores this for a draft, so the draft is published
+            // with "Set as the latest release" unchecked too.
+            makeLatest = 'FALSE'
             // The text is release-notes/<version>.md as written; see release-notes/README.md. JReleaser fails
             // when the file is missing.
             if (releaseTarget == 'github') {
@@ -135,25 +86,14 @@ jreleaser {
     }
 
     // Name templates, not Gradle's version: the root project sets its version only after applying this
-    // plugin. The jars and the zip are built by the tasks jreleaserRelease depends on below.
+    // plugin. The jars are built by the tasks jreleaserRelease depends on below.
     files {
-        (nativeBinaries + debPackages + wasmModules).each { file ->
-            artifact {
-                path = file.absolutePath
-            }
-        }
         if (releaseTarget == 'github') {
             artifact {
                 path = 'open-java-format/build/libs/open-java-format-{{projectVersion}}-all.jar'
             }
             artifact {
                 path = 'gradle-open-java-format/build/libs/gradle-open-java-format-{{projectVersion}}.jar'
-            }
-            artifact {
-                path = 'open-java-format-idea-plugin/build/distributions/open-java-format-idea-plugin-{{projectVersion}}.zip'
-            }
-            artifact {
-                path = 'open-java-format-eclipse-plugin/build/libs/open-java-format-eclipse-plugin-{{projectVersion}}.jar'
             }
         }
     }
@@ -204,8 +144,7 @@ tasks.named('jreleaserDeploy') {
 
 tasks.named('jreleaserRelease') {
     if (releaseTarget == 'github') {
-        dependsOn ':open-java-format:allJar', ':gradle-open-java-format:jar',
-                ':open-java-format-idea-plugin:buildPlugin', ':open-java-format-eclipse-plugin:jar'
+        dependsOn ':open-java-format:allJar', ':gradle-open-java-format:jar'
     }
 }
 

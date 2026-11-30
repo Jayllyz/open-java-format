@@ -1,26 +1,21 @@
 name: Release
 
 # Tags only, and the tag is the version: the build reads it from GITHUB_REF_NAME, and jreleaserDeploy and
-# publishPlugins refuse anything that is not a clean X.Y.Z or X.Y.Z.N.
+# publishPlugins refuse anything that is not a clean X.Y.Z or X.Y.Z.N. A tag runs the workflow of the commit it
+# points at, so this one releases the 17 line, and it refuses a tag that is not a 17.x.
 #
-# Two deployments per tag, because a published groupId:artifactId:version can never gain files
-# afterwards: the jars go up as one, and every platform's native binary as another. Each is uploaded and
-# validated first, and the publish job publishes both only once both are in. A version whose native build
-# fails publishes nothing, and its deployments can be dropped in the Portal.
+# The 17 line publishes the jars, built on JDK 17, as one deployment: uploaded and validated first, and published
+# once the release notes are in. Once Maven Central serves the jars, the Gradle plugins go to the Gradle Plugin
+# Portal, signed with the same release key, and a draft GitHub release on the tag collects the runnable jar and the
+# Gradle plugins' jar. No native image, IDE plugin, .deb package or WebAssembly module: those come with the 21 line,
+# and the Gradle plugin runs the 21 line's native image through openjavaformat.native.formatter.version.
 #
-# Once Maven Central serves both, the Gradle plugins go to the Gradle Plugin Portal, signed with the same
-# release key, and the IntelliJ plugin goes to the JetBrains Marketplace, verified against the IDEs it
-# supports first. After publishing, a draft GitHub release on the tag collects the runnable jar, the Gradle
-# and IDE plugins, the native binaries, the Linux binaries again as .deb packages, and the WebAssembly module,
-# which a job of its own builds on Oracle GraalVM.
+# The release notes, release-notes/<version>.md, are on the tag before it is pushed: they are the text of the
+# GitHub release, and a tag without them publishes nothing.
 #
-# The release notes, release-notes/<version>.md, are on the tag before it is pushed: they are the text of
-# the GitHub release and the IntelliJ plugin's change notes, and a tag without them publishes nothing.
-#
-# Needs seven repository secrets: JRELEASER_MAVENCENTRAL_USERNAME and JRELEASER_MAVENCENTRAL_PASSWORD (the
-# Central Portal user token), JRELEASER_GPG_SECRET_KEY and JRELEASER_GPG_PASSPHRASE, GRADLE_PUBLISH_KEY and
-# GRADLE_PUBLISH_SECRET (the Gradle Plugin Portal key) and JETBRAINS_MARKETPLACE_TOKEN (a permanent token of
-# the Marketplace account that owns the plugin). The draft release uses the workflow's own GITHUB_TOKEN.
+# Needs six repository secrets: JRELEASER_MAVENCENTRAL_USERNAME and JRELEASER_MAVENCENTRAL_PASSWORD (the
+# Central Portal user token), JRELEASER_GPG_SECRET_KEY and JRELEASER_GPG_PASSPHRASE, and GRADLE_PUBLISH_KEY and
+# GRADLE_PUBLISH_SECRET (the Gradle Plugin Portal key). The draft release uses the workflow's own GITHUB_TOKEN.
 on:
   push:
     tags:
@@ -34,12 +29,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The release notes are the IntelliJ plugin's change notes, which the Marketplace shows for the version and
-  # the IDE under What's New, and the Marketplace never lets the change notes of an uploaded version change: so
-  # the publish job waits for this one. The IDE does not render Markdown. GitHub's Markdown API renders the
-  # notes as GitHub renders a release, with the runner's gh and jq, so the build needs no converter; sed then
-  # drops the attributes GitHub adds for its own pages, such as its hovercards'. release-notes/README.md says
-  # how to write them.
+  # The tag and its notes, before anything goes up: every other job waits for this one.
   release-notes:
     name: release notes
     runs-on: ubuntu-latest
@@ -48,12 +38,22 @@ jobs:
         with:
           persist-credentials: false
 
-      # The shell named, since only then does GitHub run bash with pipefail: a failed gh api fails the step
-      # instead of leaving sed an empty file.
-      - name: Render the release notes for the IDE
-        shell: bash
+      # A tag runs the release workflow of its commit, so a 21.x tag on a commit of this line would release the
+      # 17 line's jars under a version of the 21 line.
+      - name: Refuse a tag of another release line
         env:
-          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          case "$VERSION" in
+            17.*) ;;
+            *)
+              echo "::error::${VERSION} is not a version of the 17 line, whose tags are 17.<minor>.<build>"
+              exit 1
+              ;;
+          esac
+
+      - name: Check the release notes
+        env:
           VERSION: ${{ github.ref_name }}
         run: |
           notes="release-notes/${VERSION}.md"
@@ -61,22 +61,10 @@ jobs:
             echo "::error::No release notes for ${VERSION}: add ${notes} to the release line, then move the tag onto that commit"
             exit 1
           fi
-          mkdir change-notes
-          jq --null-input --rawfile text "$notes" '{text: $text, mode: "gfm"}' \
-            | gh api markdown --input - \
-            | sed -E 's/ (dir|class|rel|data-[a-z-]+)="[^"]*"//g' > change-notes/change-notes.html
-          cat change-notes/change-notes.html
-
-      - name: Hand the change notes to the IntelliJ plugin's jobs
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: change-notes
-          path: change-notes/change-notes.html
-          if-no-files-found: error
-          retention-days: 1
 
   jars:
     name: jars
+    needs: release-notes
     runs-on: ubuntu-latest
     outputs:
       deployment-id: ${{ steps.deployment.outputs.id }}
@@ -86,11 +74,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Install JDK 21
+      - name: Install JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
 
       - name: Stage, sign and upload the jars
         run: ./gradlew jreleaserDeploy
@@ -119,264 +107,28 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # One job per platform, as in ci.yml, but here each one hands its binary to the deploy job below
-  # instead of throwing it away. macOS on Apple silicon is built here only: ci.yml leaves it out.
-  native-images:
-    name: native image (${{ matrix.runner }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
-    # bash on Windows too, as in ci.yml.
-    defaults:
-      run:
-        shell: bash
-    strategy:
-      fail-fast: false
-      matrix:
-        # The images of ci.yml: Linux on the previous Ubuntu LTS, for an older glibc, the rest the newest.
-        runner:
-          - ubuntu-24.04
-          - ubuntu-24.04-arm
-          - macos-latest
-          - macos-26-intel
-          - windows-latest
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # The Java 21 toolchain for the jars, through JDK21_HOME, as in ci.yml: Gradle does not find the
-      # runner's own JDK 21 on Windows. Installed before GraalVM, so that Gradle still runs on GraalVM.
-      - name: Install JDK 21 for the jars
-        id: jdk21
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Install GraalVM 25 for the image
-        uses: graalvm/setup-graalvm@60e76998d25690099182b796e99b8804da582d90 # v1.6.10
-        with:
-          java-version: '25'
-          distribution: 'graalvm-community'
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Compile the native image
-        run: ./gradlew -PnativeImage=true :open-java-format-native:nativeCompile
-        env:
-          JDK21_HOME: ${{ steps.jdk21.outputs.path }}
-
-      - name: Hand the binary to the deploy job
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: native-image-${{ matrix.runner }}
-          path: |
-            open-java-format-native/build/native/nativeCompile/open-java-format-*
-            !open-java-format-native/build/native/nativeCompile/*.txt
-          if-no-files-found: error
-          retention-days: 1
-
-  # The Linux binaries as .deb packages, for the GitHub release and for the apt repository, openjavaformat/apt,
-  # which serves the packages of the newest release. Each is built on the runner its binary was built on and
-  # installed with apt on the oldest Ubuntu and Debian it supports before it goes into the release, by the
-  # deb-package action that ci.yml runs too. The time of the tag's commit is the time of every file in a
-  # package, so a re-run makes the same bytes.
-  deb-packages:
-    name: deb package (${{ matrix.runner }})
-    needs: native-images
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        runner:
-          - ubuntu-24.04
-          - ubuntu-24.04-arm
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Collect the binary
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: native-image-${{ matrix.runner }}
-          path: native-image
-
-      - name: Find the binary
-        id: binary
-        run: |
-          echo "path=$(ls native-image/open-java-format-linux-glibc_*)" >> "$GITHUB_OUTPUT"
-          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
-
-      - name: Package and install the binary
-        uses: $/.github/actions/deb-package
-        with:
-          binary: ${{ steps.binary.outputs.path }}
-          version: ${{ github.ref_name }}
-          out-dir: deb-package
-
-      - name: Hand the package to the GitHub release
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: deb-package-${{ matrix.runner }}
-          path: deb-package/*.deb
-          if-no-files-found: error
-          retention-days: 1
-
-  # Not `native`: ci.yml already has a job with that id, and `act --job native` could not tell them apart.
-  native-deploy:
-    name: native deploy
-    needs: native-images
-    runs-on: ubuntu-latest
-    outputs:
-      deployment-id: ${{ steps.deployment.outputs.id }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Install JDK 21
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      # merge-multiple: every platform's binary lands in one directory under the name it was built
-      # with, which is where its Maven classifier is read from.
-      - name: Collect every platform's binary
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: native-images
-          pattern: native-image-*
-          merge-multiple: true
-
-      - name: Show what was collected
-        run: ls -l native-images
-
-      # No GraalVM here: nothing is compiled, the binaries are uploaded exactly as they arrived.
-      - name: Stage, sign and upload the native images
-        run: ./gradlew -PreleaseTarget=native -PnativeImages=native-images jreleaserDeploy
-        env:
-          JRELEASER_DEPLOY_MAVEN_MAVENCENTRAL_SONATYPE_USERNAME: ${{ secrets.JRELEASER_MAVENCENTRAL_USERNAME }}
-          JRELEASER_DEPLOY_MAVEN_MAVENCENTRAL_SONATYPE_PASSWORD: ${{ secrets.JRELEASER_MAVENCENTRAL_PASSWORD }}
-          JRELEASER_GPG_SECRET_KEY: ${{ secrets.JRELEASER_GPG_SECRET_KEY }}
-          JRELEASER_GPG_PASSPHRASE: ${{ secrets.JRELEASER_GPG_PASSPHRASE }}
-
-      - name: Hand the deployment to the publish job
-        id: deployment
-        run: |
-          id="$(sed -n 's/^deployMavenCentralSonatypeDeploymentId=//p' build/jreleaser/output.properties)"
-          if [ -z "$id" ]; then
-            echo "No deployment ID in build/jreleaser/output.properties"
-            exit 1
-          fi
-          echo "id=$id" >> "$GITHUB_OUTPUT"
-
-      - name: Keep JReleaser's log
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: jreleaser-log-native
-          path: build/jreleaser/trace.log
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # The formatter as a WebAssembly module, for the playground on openjavaformat.dev. Built on Oracle GraalVM, the
-  # only distribution with the Web Image backend (native-image --tool:svm-wasm), and tested in Node against the
-  # runnable jar of the same tag. Maven Central does not carry it, so only the draft GitHub release waits for it: a
-  # failure here holds back nothing else, and "Re-run failed jobs" builds it again and then opens the draft.
-  wasm:
-    name: wasm
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # The jars, and the runnable jar the module is compared with, compile with Java 21 through JDK21_HOME, as in
-      # native-images. Installed before GraalVM, so that Gradle still runs on GraalVM.
-      - name: Install JDK 21 for the jars
-        id: jdk21
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      # Pinned to the patch: Web Image is experimental, and its options and output change between releases.
-      - name: Install Oracle GraalVM 25 for the module
-        uses: graalvm/setup-graalvm@60e76998d25690099182b796e99b8804da582d90 # v1.6.10
-        with:
-          java-version: '25.0.4'
-          distribution: 'graalvm'
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      # Web Image runs wasm-opt from the PATH, and needs Binaryen 119 or later; Ubuntu's package is older.
-      - name: Install Binaryen
-        env:
-          BINARYEN_VERSION: version_133
-          BINARYEN_SHA256: 2dc9c7813f5375db93d96ead4b78222fcc3e2677bbb832297af4797782a37489
-        run: |
-          archive="binaryen-${BINARYEN_VERSION}-x86_64-linux.tar.gz"
-          curl --fail --silent --show-error --location --output "${RUNNER_TEMP}/${archive}" \
-            "https://github.com/WebAssembly/binaryen/releases/download/${BINARYEN_VERSION}/${archive}"
-          echo "${BINARYEN_SHA256}  ${RUNNER_TEMP}/${archive}" | sha256sum --check
-          tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}"
-          echo "${RUNNER_TEMP}/binaryen-${BINARYEN_VERSION}/bin" >> "$GITHUB_PATH"
-
-      # The tests run the module as a page does, and Node 24 has the WebAssembly GC and exception handling it needs.
-      # No cache: the tests install no packages, and a release must not restore one another run could have written.
-      - name: Install Node.js 24 for the tests
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-          package-manager-cache: false
-
-      # wasmTest: the smoke test, then every Java 21 and Java 25 test case's input against the runnable jar.
-      - name: Build and test the module
-        run: ./gradlew -Pwasm=true :open-java-format-wasm:wasmTest :open-java-format-wasm:wasmZip
-        env:
-          JDK21_HOME: ${{ steps.jdk21.outputs.path }}
-
-      - name: Hand the module to the GitHub release
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: wasm-module
-          path: open-java-format-wasm/build/distributions/open-java-format-wasm-*.zip
-          if-no-files-found: error
-          retention-days: 1
-
-  # Both deployments are uploaded and validated by now, and the release notes rendered. Publishing one is a
-  # JReleaser run given its ID, which builds nothing. One leg per deployment, so that a re-run repeats only
-  # the leg that failed.
+  # The deployment is uploaded and validated by now, and the release notes are in. Publishing it is a JReleaser run
+  # given its ID, which builds nothing.
   publish:
-    name: publish (${{ matrix.deployment }})
-    needs: [jars, native-deploy, release-notes]
+    name: publish
+    needs: [jars, release-notes]
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        include:
-          - deployment: jars
-            id: ${{ needs.jars.outputs.deployment-id }}
-          - deployment: native
-            id: ${{ needs.native-deploy.outputs.deployment-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Install JDK 21
+      - name: Install JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
 
       - name: Publish the deployment
         run: ./gradlew jreleaserDeploy
         env:
-          JRELEASER_MAVENCENTRAL_DEPLOYMENT_ID: ${{ matrix.id }}
+          JRELEASER_MAVENCENTRAL_DEPLOYMENT_ID: ${{ needs.jars.outputs.deployment-id }}
           JRELEASER_DEPLOY_MAVEN_MAVENCENTRAL_SONATYPE_USERNAME: ${{ secrets.JRELEASER_MAVENCENTRAL_USERNAME }}
           JRELEASER_DEPLOY_MAVEN_MAVENCENTRAL_SONATYPE_PASSWORD: ${{ secrets.JRELEASER_MAVENCENTRAL_PASSWORD }}
           JRELEASER_GPG_SECRET_KEY: ${{ secrets.JRELEASER_GPG_SECRET_KEY }}
@@ -386,14 +138,13 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: jreleaser-log-publish-${{ matrix.deployment }}
+          name: jreleaser-log-publish
           path: build/jreleaser/trace.log
           if-no-files-found: ignore
           retention-days: 7
 
-  # The plugins depend on the version's jars and native images, so they go up only once Maven Central
-  # serves both, which takes some minutes after the publish job. The Gradle Plugin Portal never takes a
-  # version back.
+  # The plugins depend on the version's jars, so they go up only once Maven Central serves them, which takes some
+  # minutes after the publish job. The Gradle Plugin Portal never takes a version back.
   gradle-plugins:
     name: Gradle plugins
     needs: publish
@@ -405,22 +156,20 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Install JDK 21
+      - name: Install JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
 
       - name: Wait for Maven Central to serve the version
         env:
           VERSION: ${{ github.ref_name }}
         run: |
-          for artifact in open-java-format open-java-format-native; do
-            url="https://repo1.maven.org/maven2/dev/openjavaformat/${artifact}/${VERSION}/${artifact}-${VERSION}.pom"
-            until curl --silent --fail --head --output /dev/null "$url"; do
-              echo "Waiting for ${url}"
-              sleep 30
-            done
+          url="https://repo1.maven.org/maven2/dev/openjavaformat/open-java-format/${VERSION}/open-java-format-${VERSION}.pom"
+          until curl --silent --fail --head --output /dev/null "$url"; do
+            echo "Waiting for ${url}"
+            sleep 30
           done
 
       - name: Sign and publish the Gradle plugins
@@ -431,63 +180,14 @@ jobs:
           JRELEASER_GPG_SECRET_KEY: ${{ secrets.JRELEASER_GPG_SECRET_KEY }}
           JRELEASER_GPG_PASSPHRASE: ${{ secrets.JRELEASER_GPG_PASSPHRASE }}
 
-  # The IntelliJ plugin carries the formatter jars inside its zip, so it does not wait for Maven Central. It
-  # waits for the publish job like everything else, so that a version whose jars or native images failed
-  # stays off the Marketplace too. The plugin is checked against the IDEs it declares support for before it
-  # goes up; a plugin that fails there would fail JetBrains' own check after the upload anyway. The
-  # Marketplace never takes a version back and rejects a version it already has, so a re-run of this job
-  # fails once the upload went through.
-  jetbrains-plugin:
-    name: JetBrains Marketplace
-    needs: [publish, release-notes]
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Install JDK 21
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Collect the change notes
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: change-notes
-          path: change-notes
-
-      # Both runs get the change notes, so that the zip verified is the zip uploaded: without them in one,
-      # patchPluginXml would run again and build another.
-      - name: Verify the plugin against the IDEs it supports
-        run: ./gradlew -PchangeNotes=change-notes/change-notes.html :open-java-format-idea-plugin:verifyPlugin
-
-      - name: Keep the verifier's report
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: plugin-verifier-report
-          path: open-java-format-idea-plugin/build/reports/pluginVerifier
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Upload the plugin
-        run: ./gradlew -PchangeNotes=change-notes/change-notes.html :open-java-format-idea-plugin:publishPlugin
-        env:
-          JETBRAINS_MARKETPLACE_TOKEN: ${{ secrets.JETBRAINS_MARKETPLACE_TOKEN }}
-
-  # What Maven Central does not carry — the runnable formatter jar, the Gradle plugins' jar, the IntelliJ
-  # plugin zip, the Eclipse plugin jar, every platform's native binary as a plain download, the .deb
-  # packages and the WebAssembly module — goes into a draft GitHub release on the tag, each file signed with
-  # the release key. Its text is release-notes/<version>.md, and the plugin zip has the same change notes as
-  # the one on the Marketplace. Only once both deployments are published and the packages and the module are
-  # built; publishing the draft is a click on GitHub, and a re-run fails while a release for the tag exists.
+  # What Maven Central does not carry, the runnable formatter jar and the Gradle plugins' jar, goes into a draft
+  # GitHub release on the tag, each file signed with the release key, plus a checksum file. Its text is
+  # release-notes/<version>.md. Only once the deployment is published; publishing the draft is a click on GitHub,
+  # with "Set as the latest release" unchecked, so that the latest release stays the 21 line's. A re-run fails while
+  # a release for the tag exists.
   github-release:
     name: draft GitHub release
-    needs: [publish, deb-packages, wasm, release-notes]
+    needs: [publish, release-notes]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -497,42 +197,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Install JDK 21
+      - name: Install JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
 
-      - name: Collect every platform's binary
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: native-images
-          pattern: native-image-*
-          merge-multiple: true
-
-      - name: Collect the .deb packages
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: deb-packages
-          pattern: deb-package-*
-          merge-multiple: true
-
-      - name: Collect the WebAssembly module
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: wasm-module
-          path: wasm-module
-
-      - name: Collect the change notes
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: change-notes
-          path: change-notes
-
-      - name: Build the plugins and open the draft release
-        run: >-
-          ./gradlew -PreleaseTarget=github -PnativeImages=native-images -PdebPackages=deb-packages
-          -PwasmModule=wasm-module -PchangeNotes=change-notes/change-notes.html jreleaserRelease
+      - name: Build the jars and open the draft release
+        run: ./gradlew -PreleaseTarget=github jreleaserRelease
         env:
           JRELEASER_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           JRELEASER_GPG_SECRET_KEY: ${{ secrets.JRELEASER_GPG_SECRET_KEY }}

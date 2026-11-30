@@ -75,3 +75,4 @@ A test that needs a newer JDK says so on its class, and its case files live in a
 - On JDK 23 and 24 the module-import tests no longer run.
 - Before a push, the tests run on JDK 21 and 25 locally: `./gradlew test -PjavaRuntime=25 -PtestkitGradleVersion=9.3.1`; a change to the JDK 28 tests also on an early-access build of 28, with `-PjavaRuntime=28 -Porg.gradle.java.installations.paths=<its home>`.
 - Comparing the native binary, which parses JDK 25 code whatever the test JVM, with an in-process surface on `test-cases-java25/` needs a test JVM of 25 or later.
+- On the 17 line, `17.X.X`, there is no `Java21InputAstVisitor`: javac 17 cannot compile it, and `Formatter.visitorFor` takes `JavaInputAstVisitor` on every JDK (#298). The classes and folders for JDK 21 and later stay there as they are and skip themselves on JDK 17, so that backports apply to them as they are.

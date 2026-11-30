@@ -11,6 +11,9 @@ The file is used twice, as it is written:
   Markdown API, as GitHub renders a release. The Marketplace never lets the change notes of an uploaded version
   change.
 
+The 17 line has no IntelliJ plugin, so there the file is the text of the GitHub release alone; the rules below keep
+the two lines' notes alike.
+
 For the notes to read the same in both places:
 
 - Write each paragraph and each list item on one line. GitHub renders a release with a line break at every newline,
