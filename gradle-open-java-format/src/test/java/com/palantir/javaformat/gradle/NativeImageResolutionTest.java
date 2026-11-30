@@ -60,6 +60,8 @@ final class NativeImageResolutionTest {
     private static final String MAIN_JAVA = "src/main/java/Main.java";
     private static final String UNFORMATTED = "class Main {\n        int x;\n}\n";
     private static final String FORMATTED = "class Main {\n    int x;\n}\n";
+    private static final String NO_VERSION_WARNING =
+            "Not able to determine the openjavaformat.native.formatter.version value";
 
     @Parameter
     private boolean configurationCache;
@@ -74,7 +76,9 @@ final class NativeImageResolutionTest {
 
         var result = project.succeeds("formatDiff", "--info");
 
-        assertThat(result.getOutput()).contains("Using the native-image formatter");
+        assertThat(result.getOutput())
+                .contains("Using the native-image formatter")
+                .doesNotContain(NO_VERSION_WARNING);
         assertFormatted(project, "a/" + MAIN_JAVA, "b/" + MAIN_JAVA);
         assertRunFromTheCaches(result);
     }
@@ -90,20 +94,88 @@ final class NativeImageResolutionTest {
     }
 
     /**
+     * A build that declares no image and names its version in openjavaformat.native.formatter.version formats with the
+     * image of that version, not of the plugin's: the release line for Java 17 publishes none of its own.
+     */
+    @Test
+    void formatDiff_runs_the_native_image_of_the_version_the_build_names() throws Exception {
+        var project = projectNamingTheVersion();
+        commitThenChange(project, "a/" + MAIN_JAVA, "b/" + MAIN_JAVA);
+
+        var result = project.succeeds("formatDiff", "--info");
+
+        assertThat(result.getOutput())
+                .contains("Using the native-image formatter")
+                .doesNotContain(NO_VERSION_WARNING);
+        assertFormatted(project, "a/" + MAIN_JAVA, "b/" + MAIN_JAVA);
+    }
+
+    /**
+     * With the native formatter on, a build that declares no image and names no version, with a plugin that has no
+     * version of its own, as TestKit runs it from its classes: the plugin warns that it cannot tell which image to take.
+     */
+    @Test
+    void formatDiff_warns_when_the_native_formatter_is_on_and_nothing_names_its_version() throws Exception {
+        var project = project("");
+        commitThenChange(project, "a/" + MAIN_JAVA, "b/" + MAIN_JAVA);
+
+        var result = project.fails("formatDiff");
+
+        assertThat(result.getOutput()).contains(NO_VERSION_WARNING);
+    }
+
+    /** With the native formatter off, nothing needs the version of its image, and the plugin says nothing of it. */
+    @Test
+    void formatDiff_says_nothing_of_the_version_when_the_native_formatter_is_off() throws Exception {
+        var project = projectWithTheNativeFormatterOff();
+        commitThenChange(project, "a/" + MAIN_JAVA, "b/" + MAIN_JAVA);
+
+        var result = project.succeeds("formatDiff", "--info");
+
+        assertThat(result.getOutput())
+                .contains("Using the Java-based formatter")
+                .doesNotContain(NO_VERSION_WARNING);
+        assertFormatted(project, "a/" + MAIN_JAVA, "b/" + MAIN_JAVA);
+    }
+
+    /**
      * The layout of the docs, with the repositories in the subprojects only, and the image declared in the root project
      * as a release's would be by default. Prints the Gradle user home, where the image is copied to.
      */
     private GradleTestProject project() throws IOException {
         var platform = currentPlatform();
-        writeNativeImage(platform);
+        return project("""
+                dependencies {
+                    palantirJavaFormatNative 'dev.openjavaformat:open-java-format-native:%s:%s@%s'
+                }
+                """.formatted(VERSION, platform.classifier(), platform.extension()));
+    }
+
+    /** The same layout, with no image declared: the plugin asks for the version the build names. */
+    private GradleTestProject projectNamingTheVersion() throws IOException {
+        return project("").gradleProperties("openjavaformat.native.formatter.version=" + VERSION);
+    }
+
+    /**
+     * The same layout, with no image declared and the native formatter off: formatDiff formats with the formatter
+     * inside the plugin, which needs javac exported to the Gradle JVM.
+     */
+    private GradleTestProject projectWithTheNativeFormatterOff() throws IOException {
+        return layout("").withJavacInternalExports();
+    }
+
+    private GradleTestProject project(String rootDependencies) throws IOException {
+        return layout(rootDependencies).gradleProperties("openjavaformat.native.formatter=true");
+    }
+
+    private GradleTestProject layout(String rootDependencies) throws IOException {
+        writeNativeImage(currentPlatform());
         return new GradleTestProject(projectDir)
                 .configurationCache(configurationCache)
                 .withoutRepositories()
                 .pluginsNotApplied("dev.openjavaformat.java-format")
                 .subprojects("a", "b")
-                .gradleProperties("openjavaformat.native.formatter=true")
-                .buildGradle(
-                        """
+                .buildGradle("""
                         subprojects {
                             apply plugin: 'java'
                             apply plugin: 'dev.openjavaformat.java-format'
@@ -111,15 +183,9 @@ final class NativeImageResolutionTest {
                                 maven { url = rootProject.file("%s") }
                             }
                         }
-                        dependencies {
-                            palantirJavaFormatNative 'dev.openjavaformat:open-java-format-native:%s:%s@%s'
-                        }
+                        %s
                         println "gradleUserHome=${gradle.gradleUserHomeDir}"
-                        """,
-                        NATIVE_REPO.toAbsolutePath().toString().replace('\\', '/'),
-                        VERSION,
-                        platform.classifier(),
-                        platform.extension());
+                        """, NATIVE_REPO.toAbsolutePath().toString().replace('\\', '/'), rootDependencies);
     }
 
     private static void assertFormatted(GradleTestProject project, String... files) {
