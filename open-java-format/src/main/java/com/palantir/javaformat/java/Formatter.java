@@ -240,6 +240,8 @@ public final class Formatter {
 
         Iterable<Diagnostic<? extends JavaFileObject>> errorDiagnostics =
                 Iterables.filter(diagnostics.getDiagnostics(), Formatter::errorDiagnostic);
+        ExtraneousSemicolons.check(
+                errorDiagnostics, unit, sourceText, Log.instance(context).currentSource());
         if (!Iterables.isEmpty(errorDiagnostics)) {
             throw FormatterExceptions.fromJavacDiagnostics(errorDiagnostics);
         }
