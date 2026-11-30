@@ -252,28 +252,12 @@ public final class Formatter {
     }
 
     /**
-     * The visitor that lays out the code on JDK {@code javaVersion}: {@link JavaInputAstVisitor} up to JDK 20, and from
-     * JDK 21 the visitor for its syntax. That one is loaded by name, so that its class, built on the syntax trees of
-     * JDK 21, is only loaded where the JDK has them.
+     * The visitor that lays out the code on JDK {@code javaVersion}: {@link JavaInputAstVisitor} on every JDK. The 17
+     * line has no visitor for the syntax of JDK 21, which javac 17 cannot compile; that syntax needs 21.x.
      */
     @VisibleForTesting
     static JavaInputAstVisitor visitorFor(int javaVersion, OpsBuilder builder, JavaFormatterOptions options) {
-        if (javaVersion >= 21) {
-            return createVisitor("com.palantir.javaformat.java.java21.Java21InputAstVisitor", builder, options);
-        }
         return new JavaInputAstVisitor(builder, options.indentationMultiplier());
-    }
-
-    private static JavaInputAstVisitor createVisitor(
-            final String className, final OpsBuilder builder, final JavaFormatterOptions options) {
-        try {
-            return Class.forName(className)
-                    .asSubclass(JavaInputAstVisitor.class)
-                    .getConstructor(OpsBuilder.class, int.class)
-                    .newInstance(builder, options.indentationMultiplier());
-        } catch (ReflectiveOperationException e) {
-            throw new LinkageError(e.getMessage());
-        }
     }
 
     static boolean errorDiagnostic(Diagnostic<?> input) {
