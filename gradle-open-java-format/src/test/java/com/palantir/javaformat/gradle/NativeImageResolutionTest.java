@@ -61,7 +61,7 @@ final class NativeImageResolutionTest {
     private static final String UNFORMATTED = "class Main {\n        int x;\n}\n";
     private static final String FORMATTED = "class Main {\n    int x;\n}\n";
     private static final String NO_VERSION_WARNING =
-            "Not able to determine the " + NativeImageFormatProviderPlugin.NATIVE_VERSION_PROPERTY + " value";
+            "Not able to determine the openjavaformat.native.formatter.version value";
 
     @Parameter
     private boolean configurationCache;
@@ -153,7 +153,7 @@ final class NativeImageResolutionTest {
 
     /** The same layout, with no image declared: the plugin asks for the version the build names. */
     private GradleTestProject projectNamingTheVersion() throws IOException {
-        return project("").gradleProperties(NativeImageFormatProviderPlugin.NATIVE_VERSION_PROPERTY + "=" + VERSION);
+        return project("").gradleProperties("openjavaformat.native.formatter.version=" + VERSION);
     }
 
     /**
