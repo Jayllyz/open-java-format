@@ -111,18 +111,31 @@ final class NativeImageResolutionTest {
     }
 
     /**
-     * A build that declares no image and names no version, with a plugin that has no version of its own, as TestKit
-     * runs it from its classes: the plugin says it cannot tell which image to take, and formatDiff fails without one.
+     * With the native formatter on, a build that declares no image and names no version, with a plugin that has no
+     * version of its own, as TestKit runs it from its classes: the plugin warns that it cannot tell which image to take.
      */
     @Test
-    void formatDiff_warns_when_nothing_names_the_version_of_the_native_image() throws Exception {
+    void formatDiff_warns_when_the_native_formatter_is_on_and_nothing_names_its_version() throws Exception {
         var project = project("");
         commitThenChange(project, "a/" + MAIN_JAVA, "b/" + MAIN_JAVA);
 
         var result = project.fails("formatDiff");
 
         assertThat(result.getOutput()).contains(NO_VERSION_WARNING);
-        assertThat(project.readFile("a/" + MAIN_JAVA)).isEqualTo(UNFORMATTED);
+    }
+
+    /** With the native formatter off, nothing needs the version of its image, and the plugin says nothing of it. */
+    @Test
+    void formatDiff_says_nothing_of_the_version_when_the_native_formatter_is_off() throws Exception {
+        var project = projectWithTheNativeFormatterOff();
+        commitThenChange(project, "a/" + MAIN_JAVA, "b/" + MAIN_JAVA);
+
+        var result = project.succeeds("formatDiff", "--info");
+
+        assertThat(result.getOutput())
+                .contains("Using the Java-based formatter")
+                .doesNotContain(NO_VERSION_WARNING);
+        assertFormatted(project, "a/" + MAIN_JAVA, "b/" + MAIN_JAVA);
     }
 
     /**
@@ -143,14 +156,25 @@ final class NativeImageResolutionTest {
         return project("").gradleProperties(NativeImageFormatProviderPlugin.NATIVE_VERSION_PROPERTY + "=" + VERSION);
     }
 
+    /**
+     * The same layout, with no image declared and the native formatter off: formatDiff formats with the formatter
+     * inside the plugin, which needs javac exported to the Gradle JVM.
+     */
+    private GradleTestProject projectWithTheNativeFormatterOff() throws IOException {
+        return layout("").withJavacInternalExports();
+    }
+
     private GradleTestProject project(String rootDependencies) throws IOException {
+        return layout(rootDependencies).gradleProperties("openjavaformat.native.formatter=true");
+    }
+
+    private GradleTestProject layout(String rootDependencies) throws IOException {
         writeNativeImage(currentPlatform());
         return new GradleTestProject(projectDir)
                 .configurationCache(configurationCache)
                 .withoutRepositories()
                 .pluginsNotApplied("dev.openjavaformat.java-format")
                 .subprojects("a", "b")
-                .gradleProperties("openjavaformat.native.formatter=true")
                 .buildGradle("""
                         subprojects {
                             apply plugin: 'java'

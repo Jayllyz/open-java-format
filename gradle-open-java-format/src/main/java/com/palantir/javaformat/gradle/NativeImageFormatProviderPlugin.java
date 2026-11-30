@@ -26,12 +26,16 @@ import org.gradle.api.logging.Logger;
 import org.gradle.api.logging.Logging;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.provider.ProviderFactory;
+import org.gradle.api.tasks.Nested;
 
 public abstract class NativeImageFormatProviderPlugin implements Plugin<Project> {
     private final Logger log = Logging.getLogger(NativeImageFormatProviderPlugin.class);
 
     @Inject
     protected abstract ProviderFactory getProviderFactory();
+
+    @Nested
+    protected abstract NativeImageSupport getNativeImageSupport();
 
     static final String NATIVE_CONFIGURATION_NAME = "palantirJavaFormatNative";
 
@@ -59,9 +63,13 @@ public abstract class NativeImageFormatProviderPlugin implements Plugin<Project>
             conf.setCanBeConsumed(false);
             conf.setCanBeResolved(true);
             // Only the default image needs a version: a build that declares its own formats with it without one.
+            // Gradle runs this even when it only looks at the variants of the root project, as it does for the
+            // formatter's classpath, so it warns only when formatDiff is to run the image.
             conf.defaultDependencies(deps -> {
                 if (!version.isPresent()) {
-                    log.warn("Not able to determine the " + NATIVE_VERSION_PROPERTY + " value");
+                    if (getNativeImageSupport().isNativeImageConfigured()) {
+                        log.warn("Not able to determine the " + NATIVE_VERSION_PROPERTY + " value");
+                    }
 
                     return;
                 }
