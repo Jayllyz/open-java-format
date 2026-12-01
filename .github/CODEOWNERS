@@ -1,0 +1,3 @@
+# The owners of every path: GitHub asks them to review each pull request that touches it. Their review is required
+# only where a ruleset says so, which the rulesets of 21.X.X and 17.X.X do not yet.
+* @abashev
