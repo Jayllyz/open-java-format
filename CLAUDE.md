@@ -1,10 +1,9 @@
 # Working in this repository
 
 Building and testing: the README's "Building and testing locally" section. This is the 17 line: Gradle, the toolchain
-and the tests run on the Temurin 17 that `mise install` provides, and `./gradlew check` is what CI runs. Until 17.1.0
-is out nothing in the build formats the code: format the files you changed with the 21 line's runnable jar on JDK 21,
-`java -jar open-java-format-21.1.2-all.jar --replace <files>`. Error Prone, NullAway and Checkstyle do not run here;
-the code is checked on 21.X.X and comes here as backports.
+and the tests run on the Temurin 17 that `mise install` provides, `./gradlew check` is what CI runs, and
+`./gradlew formatDiff` formats the files you changed with the released 17.1.0. Error Prone, NullAway and Checkstyle do
+not run here; the code is checked on 21.X.X and comes here as backports.
 
 ## Conventions for new code
 

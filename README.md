@@ -164,13 +164,8 @@ Nothing inside the build downloads a JDK. `gradle.properties` turns toolchain au
 reads the installation from `JDK17_HOME`, so a missing JDK is an error you can read rather than a
 silent download.
 
-The released Gradle plugin that formats this repository is built for Java 21, so the 17 line applies
-none until 17.1.0 is out. Until then, format the files you change with the 21 line's runnable jar on
-JDK 21:
-
-```bash
-java -jar open-java-format-21.1.2-all.jar --replace <files>
-```
+`./gradlew formatDiff` formats the files you changed with the released 17.1.0, the 17 line's own: the
+21 line's Gradle plugin does not load on Gradle with JDK 17.
 
 The native image, the IntelliJ and Eclipse plugins, the WebAssembly module and the benchmarks are
 built on the 21 line. Here they stay in the tree, commented out in `settings.gradle`, so that a
