@@ -1,0 +1,6 @@
+# Untracked files copied from the source checkout into a new worktree (gitignore syntax).
+# Nothing is needed today; add local-only files here, for example:
+mise.local.toml
+.env
+.env.*
+!.env.example
