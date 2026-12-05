@@ -11,6 +11,12 @@ updates:
     target-branch: "21.X.X"
     cooldown:
       default-days: 7
+    groups:
+      # CodeQL fails when its init and analyze steps run different versions. Updated one per pull request,
+      # the first to merge left the branch on a mixed pair and failed the CodeQL run until the other merged.
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
 
   - package-ecosystem: "gradle"
     directory: "/"
