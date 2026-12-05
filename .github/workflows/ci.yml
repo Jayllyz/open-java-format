@@ -9,8 +9,15 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run of the push before it. A push to a release line gets a group of
+# its own instead, so that every commit there is built and saves the cache the pull requests read. With one
+# group per branch, GitHub keeps one run going and one waiting, and a new push replaces the waiting run even
+# with cancel-in-progress off: on 2026-12-05 Dependabot merged three pull requests in 20 minutes, the runs of
+# the first two were cancelled before they started, and the cache got the jackson the first one brought an
+# hour after the merge. Every job of the pull requests rebased onto it in that hour downloaded it from Maven
+# Central, and one of them got 429 Too Many Requests.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
