@@ -15,6 +15,11 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       security-events: write
+    # Java is analysed from the build: in manual mode CodeQL watches every javac the build runs and reads the
+    # code as compiled, against its real classpath. In `none` mode it reads the sources without a build, and the
+    # Gradle build that ran anyway in both jobs only downloaded the dependencies from Maven Central, without a
+    # cache; on 2026-12-05 it got 429 Too Many Requests. The workflows in `actions` need no build, no JDK and no
+    # Gradle.
     strategy:
       fail-fast: false
       matrix:
@@ -22,7 +27,7 @@ jobs:
           - language: actions
             build-mode: none
           - language: java-kotlin
-            build-mode: none
+            build-mode: manual
 
     steps:
       - name: Checkout repository
@@ -32,11 +37,27 @@ jobs:
 
       # No problem matcher: the javac warnings are annotated by CI's `build` job.
       - name: Set up JDK 21
+        if: matrix.build-mode == 'manual'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
           problem-matcher: false
+
+      # The same cache as in ci.yml's `build`, under a key of this job's own: only builds of the default branch
+      # write it, and pull requests read it.
+      - name: Cache Gradle's downloads
+        if: matrix.build-mode == 'manual'
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-home-cache-includes: |
+            caches
+            notifications
+            test-kit/caches/modules-2
+          gradle-home-cache-excludes: |
+            caches/build-cache-1
+            caches/modules-2/files-2.1/com.jetbrains.intellij.idea
+            caches/*/transforms
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -45,6 +66,7 @@ jobs:
           build-mode: ${{ matrix.build-mode }}
 
       - name: Build all source sets for CodeQL
+        if: matrix.build-mode == 'manual'
         # --no-build-cache forces javac to run even if outputs are cached,
         # so CodeQL can intercept all compilation calls.
         run: ./gradlew --no-build-cache clean compileJava compileTestJava
