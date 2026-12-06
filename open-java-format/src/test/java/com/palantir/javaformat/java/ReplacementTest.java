@@ -18,23 +18,33 @@ package com.palantir.javaformat.java;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.fasterxml.jackson.datatype.guava.GuavaModule;
-import java.io.IOException;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.datatype.guava.GuavaModule;
 
 final class ReplacementTest {
     private static final ObjectMapper MAPPER =
             JsonMapper.builder().addModule(new GuavaModule()).build();
 
     @Test
-    void serialization() throws IOException {
+    void serialization() {
         Replacement given = Replacement.create(3, 8, "Replacement Text");
 
         String rawJson = MAPPER.writeValueAsString(given);
         Replacement fromJson = MAPPER.readValue(rawJson, Replacement.class);
 
         assertThat(fromJson).isEqualTo(given);
+    }
+
+    // What --output-replacements prints with Jackson 2, as the formatter of 21.1.2 and earlier does. The bootstrapping
+    // and native services read it with this mapper.
+    @Test
+    void readsTheJsonOfJackson2() {
+        String rawJson = "{\"replaceRange\":{\"lowerEndpoint\":3,\"lowerBoundType\":\"CLOSED\",\"upperEndpoint\":8,"
+                + "\"upperBoundType\":\"OPEN\"},\"replacementString\":\"Replacement Text\"}";
+
+        assertThat(MAPPER.readValue(rawJson, Replacement.class))
+                .isEqualTo(Replacement.create(3, 8, "Replacement Text"));
     }
 }

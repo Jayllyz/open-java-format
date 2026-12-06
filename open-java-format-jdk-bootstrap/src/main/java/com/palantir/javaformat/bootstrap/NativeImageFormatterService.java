@@ -16,10 +16,6 @@
 
 package com.palantir.javaformat.bootstrap;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.fasterxml.jackson.datatype.guava.GuavaModule;
 import com.google.common.base.Joiner;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Range;
@@ -32,6 +28,11 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.datatype.guava.GuavaModule;
 
 public class NativeImageFormatterService implements FormatterService {
     private static final ObjectMapper MAPPER =
@@ -64,6 +65,10 @@ public class NativeImageFormatterService implements FormatterService {
         } catch (IOException e) {
             throw new UncheckedIOException(
                     String.format("Error running the native image command; received output: %s", output), e);
+        } catch (JacksonException e) {
+            // Output that is not a list of replacements: Jackson 3 says so unchecked, no longer as an IOException.
+            throw new IllegalStateException(
+                    String.format("Error reading the native image's replacements; received output: %s", output), e);
         }
     }
 

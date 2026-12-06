@@ -16,10 +16,6 @@
 
 package com.palantir.javaformat.bootstrap;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.fasterxml.jackson.datatype.guava.GuavaModule;
 import com.google.common.base.Joiner;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Range;
@@ -34,6 +30,11 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.datatype.guava.GuavaModule;
 
 public final class BootstrappingFormatterService implements FormatterService {
     private static final ObjectMapper MAPPER =
@@ -58,6 +59,9 @@ public final class BootstrappingFormatterService implements FormatterService {
             return getFormatReplacementsInternal(input, ranges);
         } catch (IOException e) {
             throw new UncheckedIOException("Error running formatter command", e);
+        } catch (JacksonException e) {
+            // Output that is not a list of replacements: Jackson 3 says so unchecked, no longer as an IOException.
+            throw new IllegalStateException("Error reading the formatter command's replacements", e);
         }
     }
 

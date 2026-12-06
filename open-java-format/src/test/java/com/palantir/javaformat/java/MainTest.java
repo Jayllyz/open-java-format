@@ -420,6 +420,24 @@ final class MainTest {
         assertThat(err.toString()).isEmpty();
     }
 
+    // The bootstrapping and native services read this JSON from the formatter of whichever release a build names, which
+    // may write it with another Jackson than theirs: 21.1.2 and earlier have Jackson 2. So it stays as it is.
+    @Test
+    void outputReplacementsKeepTheirJson() throws Exception {
+        StringWriter out = new StringWriter();
+        StringWriter err = new StringWriter();
+        Main main = new Main(
+                new PrintWriter(out, true),
+                new PrintWriter(err, true),
+                new ByteArrayInputStream("class Test {\n}\n".getBytes(UTF_8)));
+        assertThat(main.format("--output-replacements", "--character-ranges", "0:14", "-"))
+                .isEqualTo(0);
+        assertThat(out.toString())
+                .isEqualTo("[{\"replaceRange\":{\"lowerEndpoint\":0,\"lowerBoundType\":\"CLOSED\",\"upperEndpoint\":15,"
+                        + "\"upperBoundType\":\"OPEN\"},\"replacementString\":\"class Test {}\\n\"}]");
+        assertThat(err.toString()).isEmpty();
+    }
+
     @Test
     void dryRunFiles() throws Exception {
         Path a = Files.createFile(testFolder.resolve("A.java"));
