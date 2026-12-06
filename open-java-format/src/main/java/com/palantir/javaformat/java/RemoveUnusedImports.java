@@ -43,7 +43,6 @@ import com.sun.tools.javac.tree.JCTree.JCCompilationUnit;
 import com.sun.tools.javac.tree.JCTree.JCFieldAccess;
 import com.sun.tools.javac.tree.JCTree.JCIdent;
 import com.sun.tools.javac.util.Context;
-import com.sun.tools.javac.util.Options;
 import java.lang.reflect.Method;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -192,17 +191,12 @@ public class RemoveUnusedImports {
      */
     static Formatter.ParsedSource removeUnusedImportsKeepingTree(String contents) throws FormatterException {
         Context context = new Context();
-        JCCompilationUnit unit = parse(context, contents);
+        JCCompilationUnit unit = Formatter.parse(context, contents);
         UnusedImportScanner scanner = new UnusedImportScanner(JavacTrees.instance(context));
         scanner.scan(unit, null);
         String result = applyReplacements(
                 contents, buildReplacements(contents, unit, scanner.usedNames, scanner.usedInJavadoc));
         return new Formatter.ParsedSource(result, result.equals(contents) ? unit : null);
-    }
-
-    private static JCCompilationUnit parse(Context context, String javaInput) throws FormatterException {
-        Options.instance(context).put("allowStringFolding", "false");
-        return Formatter.parseJcCompilationUnit(context, javaInput);
     }
 
     /** Construct replacements to fix unused imports. */

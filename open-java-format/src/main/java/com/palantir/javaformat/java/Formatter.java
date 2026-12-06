@@ -150,7 +150,7 @@ public final class Formatter {
             throws FormatterException {
 
         var reused = parsed != null && parsed.text().equals(javaInput.getText()) ? parsed.unit() : null;
-        JCCompilationUnit unit = reused != null ? reused : parse(javaInput.getText());
+        JCCompilationUnit unit = reused != null ? reused : parse(new Context(), javaInput.getText());
 
         // Output the compilation unit.
         javaInput.setCompilationUnit(unit);
@@ -194,15 +194,19 @@ public final class Formatter {
         return javaOutput;
     }
 
-    private static JCCompilationUnit parse(String text) throws FormatterException {
-        Context context = new Context();
+    /**
+     * Parses {@code text} in {@code context}, a new one, with the options {@link #format} parses with.
+     * {@link RemoveUnusedImports} parses with it too: formatting reuses its tree, which must be the tree
+     * {@link #format} would parse itself.
+     */
+    static JCCompilationUnit parse(Context context, String text) throws FormatterException {
         Options.instance(context).put("allowStringFolding", "false");
         return parseJcCompilationUnit(context, text);
     }
 
     /**
-     * A source and, when there is one, the tree parsed from it with the options {@link #format} parses with, so that
-     * formatting it need not parse it again.
+     * A source and, when there is one, the tree {@link #parse} gave for it, so that formatting need not parse it
+     * again.
      */
     record ParsedSource(String text, @Nullable JCCompilationUnit unit) {}
 
