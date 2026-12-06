@@ -130,7 +130,7 @@ final class InProcessFormattersTest {
                             .getClassLoader())
                     .isSameAs(classLoader);
             assertThat(classLoader
-                            .loadClass("com.fasterxml.jackson.databind.ObjectMapper")
+                            .loadClass("tools.jackson.databind.ObjectMapper")
                             .getClassLoader())
                     .isSameAs(classLoader);
             // What the plugin and the formatter hand each other is the plugin's.

@@ -17,13 +17,13 @@
 package com.palantir.javaformat.doc;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.google.errorprone.annotations.Immutable;
 import com.palantir.javaformat.Indent;
 import fj.data.Set;
 import fj.data.TreeMap;
 import java.util.Objects;
 import org.immutables.value.Value;
+import tools.jackson.databind.annotation.JsonSerialize;
 
 /** State for writing. */
 @Value.Immutable

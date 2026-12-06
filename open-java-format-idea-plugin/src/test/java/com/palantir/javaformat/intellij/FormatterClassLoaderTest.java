@@ -38,7 +38,7 @@ final class FormatterClassLoaderTest {
                 .isFalse();
         assertThat(FormatterClassLoader.isShared("com.palantir.javaformat.java.Formatter"))
                 .isFalse();
-        assertThat(FormatterClassLoader.isShared("com.fasterxml.jackson.databind.ObjectMapper"))
+        assertThat(FormatterClassLoader.isShared("tools.jackson.databind.ObjectMapper"))
                 .isFalse();
     }
 

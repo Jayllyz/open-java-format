@@ -12,8 +12,6 @@ dependencies {
     implementation libs.functionaljava
     implementation libs.jackson.core
     implementation libs.jackson.databind
-    implementation libs.jackson.datatype.jdk8
-    implementation libs.jackson.module.parameterNames
 
     testImplementation libs.guava.testlib
     testImplementation libs.compileTesting
