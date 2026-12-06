@@ -183,15 +183,21 @@ public class RemoveUnusedImports {
     }
 
     public static String removeUnusedImports(final String contents) throws FormatterException {
+        return removeUnusedImportsKeepingTree(contents).text();
+    }
+
+    /**
+     * Removes unused imports as {@link #removeUnusedImports} does, and keeps the tree it parsed. When nothing is
+     * removed, the tree is still the tree of the text, and formatting reuses it.
+     */
+    static Formatter.ParsedSource removeUnusedImportsKeepingTree(String contents) throws FormatterException {
         Context context = new Context();
         JCCompilationUnit unit = parse(context, contents);
-        if (unit == null) {
-            // error handling is done during formatting
-            return contents;
-        }
         UnusedImportScanner scanner = new UnusedImportScanner(JavacTrees.instance(context));
         scanner.scan(unit, null);
-        return applyReplacements(contents, buildReplacements(contents, unit, scanner.usedNames, scanner.usedInJavadoc));
+        String result = applyReplacements(
+                contents, buildReplacements(contents, unit, scanner.usedNames, scanner.usedInJavadoc));
+        return new Formatter.ParsedSource(result, result.equals(contents) ? unit : null);
     }
 
     private static JCCompilationUnit parse(Context context, String javaInput) throws FormatterException {

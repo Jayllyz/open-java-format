@@ -57,6 +57,7 @@ import javax.tools.DiagnosticListener;
 import javax.tools.JavaFileObject;
 import javax.tools.SimpleJavaFileObject;
 import javax.tools.StandardLocation;
+import org.jspecify.annotations.Nullable;
 
 /**
  * This is google-java-format, a new Java formatter that follows the Google Java Style Guide quite precisely---to the
@@ -144,13 +145,12 @@ public final class Formatter {
             JavaFormatterOptions options,
             CommentsHelper commentsHelper,
             boolean debugMode,
-            int visitorVersion)
+            int visitorVersion,
+            @Nullable ParsedSource parsed)
             throws FormatterException {
 
-        Context context = new Context();
-        Options.instance(context).put("allowStringFolding", "false");
-
-        JCCompilationUnit unit = parseJcCompilationUnit(context, javaInput.getText());
+        var reused = parsed != null && parsed.text().equals(javaInput.getText()) ? parsed.unit() : null;
+        JCCompilationUnit unit = reused != null ? reused : parse(javaInput.getText());
 
         // Output the compilation unit.
         javaInput.setCompilationUnit(unit);
@@ -193,6 +193,18 @@ public final class Formatter {
         }
         return javaOutput;
     }
+
+    private static JCCompilationUnit parse(String text) throws FormatterException {
+        Context context = new Context();
+        Options.instance(context).put("allowStringFolding", "false");
+        return parseJcCompilationUnit(context, text);
+    }
+
+    /**
+     * A source and, when there is one, the tree parsed from it with the options {@link #format} parses with, so that
+     * formatting it need not parse it again.
+     */
+    record ParsedSource(String text, @Nullable JCCompilationUnit unit) {}
 
     /** The comments of {@code ops} that came out of {@code state} wrapped, see {@link Comment#wrappedIn}. */
     private static Set<Comment> wrappedComments(List<Op> ops, State state) {
@@ -328,8 +340,10 @@ public final class Formatter {
      */
     public String formatSourceAndFixImports(String input) throws FormatterException {
         input = ImportOrderer.reorderImports(input, options.style());
-        input = RemoveUnusedImports.removeUnusedImports(input);
-        String formatted = formatSource(input);
+        var withoutUnused = RemoveUnusedImports.removeUnusedImportsKeepingTree(input);
+        input = withoutUnused.text();
+        String formatted = Utils.applyReplacements(
+                input, getFormatReplacements(input, List.of(Range.closedOpen(0, input.length())), withoutUnused));
         return formatted.equals(input)
                 ? StringWrapper.wrapFormatted(options.maxLineLength(), formatted, this)
                 : StringWrapper.wrap(options.maxLineLength(), formatted, this);
@@ -371,6 +385,12 @@ public final class Formatter {
      */
     public List<Replacement> getFormatReplacements(String input, Collection<Range<Integer>> characterRanges)
             throws FormatterException {
+        return getFormatReplacements(input, characterRanges, null);
+    }
+
+    private List<Replacement> getFormatReplacements(
+            String input, Collection<Range<Integer>> characterRanges, @Nullable ParsedSource parsed)
+            throws FormatterException {
         JavaInput javaInput = new JavaInput(input);
 
         // TODO(cushon): this is only safe because the modifier ordering doesn't affect whitespace,
@@ -381,7 +401,7 @@ public final class Formatter {
         JavaCommentsHelper commentsHelper = new JavaCommentsHelper(javaInput, options);
         JavaOutput javaOutput;
         try {
-            javaOutput = format(javaInput, options, commentsHelper, debugMode, visitorVersion);
+            javaOutput = format(javaInput, options, commentsHelper, debugMode, visitorVersion, parsed);
         } catch (FormattingError e) {
             throw new FormatterException(e.diagnostics());
         }
