@@ -17,8 +17,6 @@ package com.palantir.javaformat.gradle;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.fasterxml.jackson.datatype.guava.GuavaModule;
 import com.palantir.javaformat.gradle.testing.GradleTestProject;
 import com.palantir.javaformat.java.Replacement;
 import java.io.IOException;
@@ -36,6 +34,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.datatype.guava.GuavaModule;
 
 /**
  * The native image resolves through the repositories of the project that formats, as #20 asks: a build that declares

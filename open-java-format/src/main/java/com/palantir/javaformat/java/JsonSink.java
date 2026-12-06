@@ -17,26 +17,28 @@ package com.palantir.javaformat.java;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.palantir.javaformat.doc.JsonDocVisitor;
 import com.palantir.javaformat.doc.Level;
 import com.palantir.javaformat.doc.Obs.FinishExplorationNode;
 import com.palantir.javaformat.doc.Obs.FinishLevelNode;
 import com.palantir.javaformat.doc.Obs.Sink;
 import com.palantir.javaformat.doc.State;
-import java.io.UncheckedIOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 public final class JsonSink implements Sink {
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper().registerModule(new Jdk8Module());
+    // Properties in the order their classes declare them, as with Jackson 2: Jackson 3 sorts them alphabetically.
+    private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builder()
+            .disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
+            .build();
 
     private final Map<Integer, ArrayNode> childrenMap = new HashMap<>();
 
@@ -90,11 +92,7 @@ public final class JsonSink implements Sink {
 
     @Override
     public String getOutput() {
-        try {
-            return OBJECT_MAPPER.writeValueAsString(rootNode);
-        } catch (JsonProcessingException e) {
-            throw new UncheckedIOException(e);
-        }
+        return OBJECT_MAPPER.writeValueAsString(rootNode);
     }
 
     private void createChildrenNode(int id, ObjectNode json) {

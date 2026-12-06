@@ -25,3 +25,10 @@ updates:
     target-branch: "21.X.X"
     cooldown:
       default-days: 7
+    groups:
+      # A Jackson release is its modules together. Updated one per pull request, they drifted apart: the formatter
+      # ran with databind 2.23.0 next to the Guava module 2.22.4 until every pull request of the release merged.
+      jackson:
+        patterns:
+          - "tools.jackson*"
+          - "com.fasterxml.jackson*"

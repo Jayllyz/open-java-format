@@ -15,14 +15,13 @@
  */
 package com.palantir.javaformat;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.databind.JsonSerializer;
-import com.fasterxml.jackson.databind.SerializerProvider;
-import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.google.errorprone.annotations.Immutable;
 import com.palantir.javaformat.doc.Doc;
 import com.palantir.javaformat.doc.Level;
-import java.io.IOException;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.ValueSerializer;
+import tools.jackson.databind.annotation.JsonSerialize;
 
 /**
  * How a {@link Level} is broken when it does not fit on one line. Each case's {@code toString()} is what
@@ -99,21 +98,20 @@ public sealed interface BreakBehaviour {
     }
 
     /** Writes the case as {@code type} and its flag, if it has one. */
-    final class Json extends JsonSerializer<BreakBehaviour> {
+    final class Json extends ValueSerializer<BreakBehaviour> {
         @Override
-        public void serialize(BreakBehaviour value, JsonGenerator gen, SerializerProvider serializers)
-                throws IOException {
+        public void serialize(BreakBehaviour value, JsonGenerator gen, SerializationContext context) {
             gen.writeStartObject();
             switch (value) {
-                case BreakThisLevel() -> gen.writeObjectField("type", "breakThisLevel");
+                case BreakThisLevel() -> gen.writeStringProperty("type", "breakThisLevel");
                 case PreferBreakingLastInnerLevel(boolean keepIndentWhenInlined) -> {
-                    gen.writeObjectField("type", "preferBreakingLastInnerLevel");
-                    gen.writeObjectField("keepIndentWhenInlined", keepIndentWhenInlined);
+                    gen.writeStringProperty("type", "preferBreakingLastInnerLevel");
+                    gen.writeBooleanProperty("keepIndentWhenInlined", keepIndentWhenInlined);
                 }
-                case InlineSuffix() -> gen.writeObjectField("type", "inlineSuffix");
+                case InlineSuffix() -> gen.writeStringProperty("type", "inlineSuffix");
                 case BreakOnlyIfInnerLevelsThenFitOnOneLine(boolean keepIndentWhenInlined) -> {
-                    gen.writeObjectField("type", "breakOnlyIfInnerLevelsThenFitOnOneLine");
-                    gen.writeObjectField("keepIndentWhenInlined", keepIndentWhenInlined);
+                    gen.writeStringProperty("type", "breakOnlyIfInnerLevelsThenFitOnOneLine");
+                    gen.writeBooleanProperty("keepIndentWhenInlined", keepIndentWhenInlined);
                 }
             }
             gen.writeEndObject();
